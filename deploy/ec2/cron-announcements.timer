@@ -1,0 +1,11 @@
+[Unit]
+Description=ThesisTracker cron timer: announcements every minute (replaces cron-job.org)
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Persistent=false
+Unit=cron-announcements.service
+
+[Install]
+WantedBy=timers.target

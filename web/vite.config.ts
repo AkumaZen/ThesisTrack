@@ -1,7 +1,13 @@
 import tailwindcss from '@tailwindcss/vite';
-import adapter from '@sveltejs/adapter-vercel';
+import adapterVercel from '@sveltejs/adapter-vercel';
+import adapterNode from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+
+// Vercel is the default. ADAPTER=node (set at build time) builds a standalone Node server into
+// build/ for EC2 instead; see deploy/ec2/README.md.
+const adapter =
+	process.env.ADAPTER === 'node' ? adapterNode({ out: 'build' }) : adapterVercel({ runtime: 'nodejs24.x' });
 
 export default defineConfig({
 	plugins: [
@@ -11,7 +17,7 @@ export default defineConfig({
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ runtime: 'nodejs24.x' })
+			adapter
 		})
 	],
 	server: {

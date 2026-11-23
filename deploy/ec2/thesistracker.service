@@ -1,0 +1,38 @@
+[Unit]
+Description=ThesisTracker (SvelteKit adapter-node)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thesis
+Group=thesis
+# cwd must be web/: the Master Tracker spawns ../services/concall/internal.py relative to it.
+WorkingDirectory=/opt/thesistracker/app/web
+# Secrets and ORIGIN live in /etc/thesistracker.env (root:thesis, mode 640). The second file is
+# written by deploy.sh (GIT_COMMIT=...); the leading "-" makes it optional.
+EnvironmentFile=/etc/thesistracker.env
+EnvironmentFile=-/opt/thesistracker/commit.env
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+# Behind nginx: trust its forwarded headers (ORIGIN in the env file wins for the public URL).
+Environment=PROTOCOL_HEADER=x-forwarded-proto
+Environment=HOST_HEADER=x-forwarded-host
+Environment=ADDRESS_HEADER=X-Forwarded-For
+Environment=XFF_DEPTH=1
+# JSON imports are the largest request bodies; the SvelteKit default is 512K.
+Environment=BODY_SIZE_LIMIT=10M
+Environment=LLM_LOG_DIR=/var/lib/thesistracker/llm_calls
+StateDirectory=thesistracker
+ExecStart=/usr/bin/node build
+Restart=always
+RestartSec=3
+# The 300 s Master Tracker / refresh requests need time to finish on a restart.
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

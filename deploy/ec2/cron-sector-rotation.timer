@@ -1,0 +1,13 @@
+[Unit]
+Description=ThesisTracker cron timer: nightly price refresh plus catch-up runs (same UTC times as vercel.json)
+
+[Timer]
+OnCalendar=Mon..Fri 11:00 UTC
+OnCalendar=Mon..Fri 13:00 UTC
+OnCalendar=Mon..Fri 15:00 UTC
+OnCalendar=Tue..Sat 02:00 UTC
+Persistent=false
+Unit=cron-sector-rotation.service
+
+[Install]
+WantedBy=timers.target

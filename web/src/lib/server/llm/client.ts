@@ -18,6 +18,8 @@ import { AI_OFF_MESSAGE, aiEnabled } from '$lib/valuation/server/aiSwitch';
 // outside /tmp). This file lives at web/src/lib/server/llm/client.ts, so the
 // equivalent "repo root" is four parents up from web/src/lib/server/llm.
 function defaultLogDir(): string {
+	// Self-hosted (EC2): the built server is not at the source path, so use an absolute writable dir.
+	if (env.LLM_LOG_DIR) return env.LLM_LOG_DIR;
 	if (env.VERCEL) return path.join('/tmp', 'logs', 'llm_calls');
 	const here = path.dirname(fileURLToPath(import.meta.url));
 	return path.join(here, '..', '..', '..', '..', '..', 'logs', 'llm_calls');

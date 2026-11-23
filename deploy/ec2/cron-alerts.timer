@@ -1,0 +1,11 @@
+[Unit]
+Description=ThesisTracker cron timer: Check prices against fair value (Mon-Fri 15:00 IST)
+
+[Timer]
+# UTC, same as vercel.json. Edit OnCalendar and run: systemctl daemon-reload && systemctl restart cron-alerts.timer
+OnCalendar=Mon..Fri 09:30 UTC
+Persistent=false
+Unit=cron-alerts.service
+
+[Install]
+WantedBy=timers.target

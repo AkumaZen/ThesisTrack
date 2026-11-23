@@ -1,0 +1,10 @@
+[Unit]
+Description=ThesisTracker cron: Check prices against fair value (Mon-Fri 15:00 IST)
+After=thesistracker.service
+
+[Service]
+Type=oneshot
+User=thesis
+EnvironmentFile=/etc/thesistracker.env
+# Same endpoint and Authorization header Vercel Cron used.
+ExecStart=/bin/sh -c 'curl -fsS --max-time 300 -H "Authorization: Bearer $$CRON_SECRET" http://127.0.0.1:3000/api/cron/alerts'

@@ -1,0 +1,9 @@
+[Unit]
+Description=ThesisTracker cron: NSE announcement alerts and market feed top-up
+After=thesistracker.service
+
+[Service]
+Type=oneshot
+User=thesis
+EnvironmentFile=/etc/thesistracker.env
+ExecStart=/bin/sh -c 'curl -fsS --max-time 90 -o /dev/null -H "Authorization: Bearer $$CRON_SECRET" http://127.0.0.1:3000/api/cron/announcements'

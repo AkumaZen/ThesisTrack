@@ -2,6 +2,13 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
+// Only the Vercel build bundles the Python function. On EC2 (ADAPTER=node) the server runs
+// services/concall/internal.py directly, so there is nothing to package.
+if (process.env.ADAPTER === 'node') {
+  console.log('ADAPTER=node: skipping Vercel Concall packaging.');
+  process.exit(0);
+}
+
 // SvelteKit owns Build Output API; append Python to that same deployment.
 const directory = resolve('.vercel/output/functions/_internal/concall-research.func');
 await mkdir(directory, { recursive: true });
