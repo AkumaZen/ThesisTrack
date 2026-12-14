@@ -70,6 +70,8 @@ jobs:
         run: npx vitest run
         env:
           DATABASE_URL: postgresql://thesis_app:0123456789abcdef0123456789abcdef@localhost:5432/thesis
+          # Tests that rerun a migration file connect as the owner, like the migrate step.
+          MIGRATION_DATABASE_URL: postgresql://thesis:thesis@localhost:5432/thesis
       - run: npm run build
 
   python:

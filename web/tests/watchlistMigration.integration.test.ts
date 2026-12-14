@@ -1,6 +1,7 @@
 // DB-backed check of migration 0034, which copies the old team lists into personal sections.
 // Runs the real SQL file twice against seeded rows and removes everything it created.
 import { readFileSync } from 'node:fs';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, inArray, like, sql } from 'drizzle-orm';
 import { db } from '../src/lib/server/db';
@@ -13,8 +14,15 @@ const dbUp = await dbReachable();
 const RUN = Date.now();
 const MIGRATION = readFileSync(new URL('../drizzle/0034_merge_team_lists_into_sections.sql', import.meta.url), 'utf8');
 
+// Migrations run as the schema owner, as in production; the app role (DATABASE_URL in CI) may not
+// create tables. MIGRATION_DATABASE_URL names the owner; locally both are usually the same.
 async function runMigration() {
-	for (const statement of MIGRATION.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+	const owner = postgres(process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL ?? '', { max: 1, onnotice: () => {} });
+	try {
+		for (const statement of MIGRATION.split('--> statement-breakpoint')) await owner.unsafe(statement);
+	} finally {
+		await owner.end({ timeout: 5 });
+	}
 }
 
 let byEmail = 0;
