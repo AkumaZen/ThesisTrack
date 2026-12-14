@@ -129,12 +129,13 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Evidence (2026-10-24, local DB): guest/access/guestContext vitest 39 passed; `npm run check` 0 errors; Playwright guest walkthrough 41/41 at 390px with no guest console errors, 401/403 or 5xx; 0 live fetches blocked in the walkthrough (all routes served stored data). adapter-vercel build not run.
 - Master agent definition removed on user request; sessions run Opus directly, agents only when asked.
 
-## VPS migration (2026-12-14, branch claude/thesistracker-vps-migration-4d0555)
-- Built: adapter-node, Vercel code removed, Dockerfiles (web, concall, deploy/cron), deploy/docker-compose.prod.yml,
-  Caddy :80 (blocks /api/cron/*), cron container = old vercel.json crons + every-minute announcements (UTC),
-  production sets DISABLE_BACKGROUND_JOBS=true. CI ci.yml, CD deploy.yml (rollback_drill input).
-- Verified locally: check 0 errors, vitest 1279/1285 pass + 6 env fixes rerun green, images build, full stack
-  healthy, cron 200s, concall reachable, CSRF origin ok. Server setup ran (docker 29.1, compose 2.40, ufw 22/80/443,
-  root key-only, user deploy) but deploy key not added yet (~/.ssh writes blocked for Claude; user generates it).
-- Pending, need user: deploy key + GitHub secrets/env, /opt/thesistrack/.env, Neon restore (approval), first deploy
-  (approval), push to master (approval), rollback drill, then Vercel/Neon/cron-job.org shutdown.
+## VPS migration (2026-12-14, merged to master 85b7349)
+- Built and on master: adapter-node, Docker stack in deploy/, cron container, migrate.mjs, ci.yml, deploy.yml.
+- Server ready: docker 29.1, compose 2.40, ufw 22/80/443, root key-only, user deploy with GitHub Actions key,
+  /opt/thesistrack/.env filled (ANTHROPIC_*, VAPID_SUBJECT empty on purpose: Web Push off until HTTPS).
+- First Deploy run 49346700212: CI, GHCR images, SSH, pull all OK; migrate refused the empty DB (by design), no app
+  started. Approval gate did NOT hold: user must save Required reviewers on GitHub env `production`.
+- Blocked: Neon project over its free quota (all connections refused, so the Vercel site is likely down too).
+  User chose to wait for the quota reset. /opt/thesistrack/neon.url (deploy, 600) holds the direct URL, ready.
+- After reset: deploy/scripts/restore-from-neon.sh <baseline> 85b7349 (check Neon has 0033-0037 first), rm neon.url,
+  re-run Deploy by hand with approval, verify login/theses/valuation/cron logs, rollback drill, shut down Vercel/Neon/cron-job.org.
