@@ -105,6 +105,8 @@ try {
 		for (const m of pending) {
 			const started = Date.now();
 			await sql.begin(async (tx) => {
+				// Wait at most 10 s for a lock the running app holds, instead of queueing every query behind us.
+				await tx`set local lock_timeout = '10s'`;
 				await tx.unsafe(m.text);
 				await tx`insert into public.schema_migrations (name, checksum) values (${m.name}, ${m.checksum})`;
 			});

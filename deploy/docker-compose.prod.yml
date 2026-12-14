@@ -10,7 +10,9 @@ x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "5" }
 
-x-database-url: &database-url postgresql://thesis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/thesis
+# Owner (migrations, role setup, admin scripts) and the restricted app role (web, concall).
+x-owner-url: &owner-url postgresql://thesis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/thesis
+x-app-url: &app-url postgresql://thesis_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/thesis
 
 services:
   postgres:
@@ -29,6 +31,29 @@ services:
       timeout: 5s
       retries: 20
     shm_size: 256m
+    # Tuned for the 4 GB / 1 vCPU VPS, sharing memory with the web and concall containers.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=768MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=50
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_lock_waits=on
+      - -c
+      - idle_in_transaction_session_timeout=300s
     logging: *logging
 
   # One-off: `./dc run --rm migrate` (deploy.sh does this before starting a new app version).
@@ -37,7 +62,9 @@ services:
     profiles: [tools]
     command: ["node", "scripts/migrate.mjs"]
     environment:
-      DATABASE_URL: *database-url
+      DATABASE_URL: *owner-url
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD:-}
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -48,8 +75,12 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: *database-url
-      # Public address of the site (CSRF check for form posts). Change with the domain later.
+      DATABASE_URL: *app-url
+      POSTGRES_PASSWORD: ""
+      APP_DB_PASSWORD: ""
+      READONLY_DB_PASSWORD: ""
+      # Public address of the site (CSRF check for form posts). Set APP_ORIGIN in .env together
+      # with SITE_ADDRESS when the domain is switched on.
       ORIGIN: ${APP_ORIGIN:-http://129.121.184.229}
       # Thesis images are up to ~1.4 MB; adapter-node's default limit is 512 KB.
       BODY_SIZE_LIMIT: 8M
@@ -68,7 +99,7 @@ services:
     image: ghcr.io/akumazen/thesistrack-concall:${IMAGE_TAG:?IMAGE_TAG missing, run through deploy.sh or ./dc}
     restart: unless-stopped
     environment:
-      DATABASE_URL: *database-url
+      DATABASE_URL: *app-url
       CONCALL_SERVICE_TOKEN: ${CONCALL_SERVICE_TOKEN:?set CONCALL_SERVICE_TOKEN in .env}
     depends_on:
       postgres: { condition: service_healthy }
@@ -86,11 +117,14 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    # 443 is published already but unused until SITE_ADDRESS is set (see caddy/Caddyfile).
     ports:
       - "80:80"
-      # Uncomment with the domain (and HTTP/3) when HTTPS is set up:
-      # - "443:443"
-      # - "443:443/udp"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # Never pass it empty: Caddy then reads the site block as global options and fails to start.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     volumes:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data

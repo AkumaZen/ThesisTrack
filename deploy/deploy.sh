@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# deploy.sh <commit-sha> [--drill]
+# deploy.sh <commit-sha> [--drill] [--allow-empty]
 # Runs on the VPS as user deploy, from /opt/thesistrack (GitHub Actions copies it here and calls it
 # after logging in to GHCR). Steps: pull the commit's images, start Postgres, apply migrations,
 # start the new version, then wait for /api/health to report that commit. If it never does, put
 # the previous version back and fail. --drill makes the new web container fail on purpose to
-# prove the rollback works.
+# prove the rollback works. --allow-empty lets the migrations build a fresh schema on an empty
+# database (first start without imported data); without it an empty database stops the deploy.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NEW="${1:?usage: deploy.sh <commit-sha> [--drill]}"
-DRILL="${2:-}"
+NEW="${1:?usage: deploy.sh <commit-sha> [--drill] [--allow-empty]}"
+shift
+DRILL=""
+ALLOW_EMPTY=0
+for arg in "$@"; do
+	case "$arg" in
+		--drill) DRILL="--drill" ;;
+		--allow-empty) ALLOW_EMPTY=1 ;;
+		*) echo "unknown option $arg"; exit 2 ;;
+	esac
+done
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/api/health}"
 HEALTH_TRIES="${HEALTH_TRIES:-40}"   # x 3 s = 2 minutes
 PREV="$(sed -n 's/^IMAGE_TAG=//p' release.env 2>/dev/null || true)"
@@ -38,8 +48,8 @@ compose pull --quiet postgres caddy web concall cron   # migrate uses the web im
 
 compose up -d --wait postgres
 log "applying migrations"
-if ! compose run --rm migrate; then
-	log "migrations failed; the running version was not touched"
+if ! compose run --rm -e MIGRATE_ALLOW_EMPTY="$ALLOW_EMPTY" migrate || ! compose run --rm migrate node scripts/db-roles.mjs; then
+	log "migrations or role setup failed; the running version was not touched"
 	[[ -n "$PREV" ]] && set_release "$PREV"
 	exit 1
 fi

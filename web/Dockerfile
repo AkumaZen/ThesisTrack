@@ -20,7 +20,7 @@ COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/build ./build
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
-COPY --from=build --chown=node:node /app/scripts/migrate.mjs ./scripts/migrate.mjs
+COPY --from=build --chown=node:node /app/scripts/migrate.mjs /app/scripts/db-roles.mjs /app/scripts/create-admin.mjs ./scripts/
 # Commit id shown by /api/health; the deploy compares it with the commit it deployed.
 ARG APP_COMMIT=dev
 ENV APP_COMMIT=$APP_COMMIT

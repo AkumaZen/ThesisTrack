@@ -14,6 +14,10 @@ on:
         description: "Rollback drill: deploy a web container that fails on purpose, expect automatic rollback"
         type: boolean
         default: false
+      allow_empty_db:
+        description: "First start only: let migrations build a fresh schema on an empty database"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -68,7 +72,8 @@ jobs:
     timeout-minutes: 20
     environment:
       name: production
-      url: http://129.121.184.229
+      # Set the repository variable APP_URL to https://thesistrack.unwavering.in once the domain is on.
+      url: ${{ vars.APP_URL || 'http://129.121.184.229' }}
     permissions:
       contents: read
       packages: read
@@ -95,10 +100,11 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRILL: ${{ inputs.rollback_drill && '--drill' || '' }}
+          ALLOW_EMPTY: ${{ inputs.allow_empty_db && '--allow-empty' || '' }}
         run: |
           printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" >/dev/null
           set +e
-          ssh vps "/opt/thesistrack/deploy.sh ${{ github.sha }} $DRILL"
+          ssh vps "/opt/thesistrack/deploy.sh ${{ github.sha }} $DRILL $ALLOW_EMPTY"
           status=$?
           ssh vps 'docker logout ghcr.io' >/dev/null
           if [ -n "$DRILL" ]; then

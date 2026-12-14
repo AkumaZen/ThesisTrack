@@ -93,7 +93,7 @@ Live code:
 | `web/src/lib/valuation/components/` | Svelte components for the valuation tools. |
 | `web/src/lib/components/` | Thesis components and the app shell (`shell/`). |
 | `web/src/routes/` | Pages and API endpoints (section 9 lists every endpoint). |
-| `web/drizzle/` | Raw SQL migrations `0000` to `0037` (there is no `0029`). |
+| `web/drizzle/` | Raw SQL migrations `0000` to `0038` (there is no `0029`). |
 | `web/scripts/` | One-off and operational Node scripts (section 10). |
 | `web/_prod_*.mjs` | Production database tools that refuse any non-production host. |
 | `web/tests/` | Vitest integration tests, Playwright e2e (`tests/e2e`) and opt-in live tests (`tests/live`). |
@@ -239,7 +239,10 @@ Anyone can explore without an account.
 - Files: `web/drizzle/NNNN_name.sql`, statements separated by `--> statement-breakpoint`. New files should be idempotent (`IF NOT EXISTS`) and additive.
 - Never edit an applied migration; add a new one.
 - Local: `docker exec -i thesistrack-postgres-1 psql -U thesis -d thesis < web/drizzle/NNNN_x.sql` (Docker Postgres from the root `docker-compose.yml`, port 45432).
-- Runner: `web/scripts/migrate.mjs` (`npm run migrate`) applies every `NNNN_*.sql` not yet in `public.schema_migrations`, in order, one transaction each, and records name and checksum. `--status` lists, `--baseline NNNN` records files as applied without running them (only for a restored database). It refuses an empty database unless `MIGRATE_ALLOW_EMPTY=1` (CI, fresh local), and fails if an applied file was edited.
+- Runner: `web/scripts/migrate.mjs` (`npm run migrate`) applies every `NNNN_*.sql` not yet in `public.schema_migrations`, in order, one transaction each, and records name and checksum. `--status` lists, `--baseline NNNN` records files as applied without running them (only for a restored database). It refuses an empty database unless `MIGRATE_ALLOW_EMPTY=1` (CI, fresh local, the deploy option "First start only"), and fails if an applied file was edited. Each file waits at most 10 s for a lock.
+- Roles: `web/scripts/db-roles.mjs` runs after every migration run. `thesis` owns the schema and runs migrations; `thesis_app` (web, concall) reads and writes rows only, cannot change the schema or `schema_migrations`, and has statement 120 s, idle-in-transaction 60 s and lock 15 s timeouts; `thesis_readonly` reads only. CI runs Vitest as `thesis_app`.
+- Conventions since `0038`: every table has `created_at` and `updated_at`; trigger `trg_set_updated_at` keeps a `timestamptz` `updated_at` current unless the update sets it. Text person columns (`created_by`, `author`, `set_by` and the like) have a `<column>_user_id` link to `public.users`, filled by trigger `trg_link_<column>` from the email or display name (`public.user_id_for`). Every foreign key has an index. Older epoch-ms `bigint` time columns remain; convert them area by area with their code. New tables: `timestamptz` times, integer user links, `CHECK` for app-defined values, an index per foreign key.
+- First admin on a fresh database: `./dc run --rm migrate node scripts/create-admin.mjs <email> <Display.Name>`.
 - Production: every deploy runs it (`migrate` service) before the new app starts (`deploy/deploy.sh`). Migrations must stay additive, because an automatic rollback runs the previous app on the migrated schema. Approving the deploy approves its migrations.
 - The old `web/_prod_*.mjs` tools only accept the Neon host; they are for the one-time data move and can be deleted once Neon is shut down.
 - After adding a table, also describe it in the Drizzle schema files if the app queries it.
@@ -488,8 +491,8 @@ Internal: `POST /_internal/concall-research` (Python, Bearer `CONCALL_SERVICE_TO
 
 | Variable | Used for |
 | --- | --- |
-| `DATABASE_URL` | Postgres. Production: built by `deploy/docker-compose.prod.yml` from `POSTGRES_PASSWORD`. |
-| `POSTGRES_PASSWORD`, `APP_ORIGIN`, `DATABASE_POOL_MAX` | Production stack: database password (hex), public origin (`ORIGIN` for adapter-node), pool size. |
+| `DATABASE_URL` | Postgres. Production: built by `deploy/docker-compose.prod.yml` (owner for migrate, `thesis_app` for web and concall). |
+| `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `READONLY_DB_PASSWORD`, `APP_ORIGIN`, `DATABASE_POOL_MAX` | Production stack: owner, app-role and read-only-role passwords (hex), public origin (`ORIGIN` for adapter-node), pool size. |
 | `JWT_SECRET`, `API_KEY`, `ANALYST_NAME` | Script access to thesis APIs. |
 | `CRON_SECRET` | Cron endpoints. |
 | `ANGEL_API_KEY`, `ANGEL_CLIENT_CODE`, `ANGEL_PIN`, `ANGEL_TOTP_SECRET` | Angel One prices. |

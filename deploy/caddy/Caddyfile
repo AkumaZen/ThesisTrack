@@ -1,7 +1,11 @@
-# Until the domain is set up the site is plain HTTP on the server's IP. For HTTPS later, replace
-# ":80" with the domain name (Caddy then gets and renews the certificate itself), publish 443 in
-# docker-compose.prod.yml and set APP_ORIGIN=https://<domain> in .env.
-:80 {
+# Which address the site answers on comes from SITE_ADDRESS in /opt/thesistrack/.env:
+# - not set (today): ":80", plain HTTP on the server's IP.
+# - SITE_ADDRESS=thesistrack.unwavering.in: HTTPS on the domain. Caddy gets and renews the
+#   Let's Encrypt certificate itself and redirects http:// to https://. Set it only once the
+#   domain's A record points at this server, or the certificate request fails.
+# Switching is a .env change and `./dc up -d caddy web`, no code deploy. See deploy/README.md.
+
+(app) {
 	encode zstd gzip
 
 	# The cron container calls the app directly on the internal network; nobody outside needs these.
@@ -13,4 +17,14 @@
 	}
 
 	reverse_proxy web:3000
+}
+
+{$SITE_ADDRESS::80} {
+	import app
+}
+
+# deploy.sh checks http://127.0.0.1/api/health on the server after every deploy. Keep this
+# plain-HTTP entry so that check works whether or not the domain is switched on.
+http://127.0.0.1, http://localhost {
+	import app
 }
