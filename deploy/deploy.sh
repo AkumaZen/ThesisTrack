@@ -34,7 +34,7 @@ healthy() {
 
 log "deploying ${NEW:0:7} (previous: ${PREV:-none})"
 set_release "$NEW"
-compose pull --quiet postgres caddy web concall cron migrate
+compose pull --quiet postgres caddy web concall cron   # migrate uses the web image
 
 compose up -d --wait postgres
 log "applying migrations"
