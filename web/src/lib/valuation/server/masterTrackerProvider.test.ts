@@ -62,14 +62,14 @@ describe('Master Tracker provider boundaries',()=>{
 		stub.env.MASTER_TRACKER_TEST_MODE='true';expect(trackerMocksEnabled()).toBe(false);stub.dev=true;
 		expect(isTrackerTestRequest(new URL('https://public.example/valuation/master-tracker'))).toBe(false);
 		expect(isTrackerTestRequest(new URL('http://127.0.0.1/valuation/master-tracker'))).toBe(true);
-		stub.env.VERCEL='1';expect(trackerMocksEnabled()).toBe(false);
+		expect(trackerMocksEnabled()).toBe(true);stub.dev=false;expect(trackerMocksEnabled()).toBe(false);
 	});
 	it('fails explicitly for missing configuration instead of substituting mocks',async()=>{
 		expect(trackerConfiguration().ready).toBe(false);await expect(loadResearch(company)).rejects.toThrow('Configure ANTHROPIC_API_KEY');
 	});
 	it('uses built-in research without requiring separately hosted services',()=>{
 		stub.env.OPEN_AI_KEY='private-test-key';expect(trackerConfiguration().ready).toBe(true);
-		stub.env.VERCEL='1';expect(trackerConfiguration().missing).toEqual(['CONCALL_SERVICE_TOKEN']);
+		stub.env.CONCALL_INTERNAL_URL='http://concall:8000';expect(trackerConfiguration().missing).toEqual(['CONCALL_SERVICE_TOKEN']);
 	});
 	it('normalises reported periods without creating future quarters',()=>{
 		expect(reportedQuarters({columns:['Mar 2026','Jun 2026','Jun 2026','2030-03-31']})).toEqual([{id:'2026-03-31',label:'Mar 2026'},{id:'2026-06-30',label:'Jun 2026'}]);

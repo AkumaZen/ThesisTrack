@@ -6,7 +6,7 @@ import { guestMayCallApi, guestMayOpenPage, lockedFeatureForPath } from './guest
 
 export type AccessDecision = 'allow' | 'login' | 'forbidden' | 'change-password' | 'locked';
 
-/** /api/cron/* checks its own CRON_SECRET (Vercel Cron calls it without a session); the Telegram webhook
+/** /api/cron/* checks its own CRON_SECRET (the production cron container calls it without a session); the Telegram webhook
  *  checks its own X-Telegram-Bot-Api-Secret-Token (Telegram's servers have no session either). */
 const PUBLIC_PATHS = ['/login', '/logout', '/api/auth/login', '/api/auth/guest', '/api/health', '/api/cron', '/api/telegram/webhook'];
 

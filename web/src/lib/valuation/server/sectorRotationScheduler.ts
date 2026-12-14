@@ -43,7 +43,7 @@ export function buildRefreshQueue(
  *  full history fetch (about half a second at the candles rate limit), and the market cap list adds
  *  up to ~1,500 of them. */
 export const MAX_COLD_PER_RUN = 40;
-/** How long a time-limited run (the Vercel cron, 300 s) spends fetching prices before it stops
+/** How long a time-limited run (the cron endpoint, kept near 300 s) spends fetching prices before it stops
  *  starting history fetches: the rest wait for the next run (the stalest go first). The remainder
  *  of the 300 s covers the fetches still in flight, the alert checks, breadth and scans. A fixed
  *  count of fetches was the old limit; it let a market-wide gap (a special session such as Muhurat
@@ -149,7 +149,7 @@ export async function warmAllSectors(options: { deadline?: number } = {}) {
 	return { queued: queue.length, ...tally };
 }
 
-/** Starts the in-process stand-in for the Vercel crons (a long-running server, e.g. local dev):
+/** Starts the in-process stand-in for the production cron container (a long-running server, e.g. local dev):
  *  looks every few minutes whether one of the four daily refresh moments is due. Nothing runs
  *  when the server starts. Safe to call more than once (e.g. across a dev-server HMR reload). */
 export function startSectorRotationScheduler() {

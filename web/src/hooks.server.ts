@@ -9,7 +9,6 @@ import { decideAccess, isApiPath } from '$lib/access';
 import { startSectorRotationScheduler } from '$lib/valuation/server/sectorRotationScheduler';
 import { startIntradayPriceScheduler } from '$lib/valuation/server/intradayPrices';
 import { startAlertScheduler } from '$lib/valuation/server/alertScheduler';
-import { IDLE_GRACE_MS, holdIdleConnections } from '$lib/server/db';
 import { isTrackerTestRequest, mockCompanies } from '$lib/valuation/server/masterTrackerMock';
 import {
 	GUEST_COOKIE,
@@ -25,29 +24,14 @@ import { GuestLiveFetchError, runAsGuest } from '$lib/server/guestContext';
 import { redactGuestResponse, unmaskGuestParams } from '$lib/server/guestResponse';
 
 // Background jobs for the valuation tools: refresh the stored prices four times each weekday
-// (see refreshSlots.ts) and check prices against fair value every 10 min in market hours. A long-running server (local
-// dev, a container) runs them in-process; on Vercel there is no long-running process, so
-// vercel.json's crons call /api/cron/* instead. DISABLE_BACKGROUND_JOBS turns both off (tests).
-if (!building && !env.VERCEL && env.DISABLE_BACKGROUND_JOBS !== 'true') {
+// (see refreshSlots.ts) and check prices against fair value every 10 min in market hours.
+// A long-running server runs them in-process. Production (the VPS, deploy/docker-compose.prod.yml)
+// sets DISABLE_BACKGROUND_JOBS=true and lets its cron container call /api/cron/* on a fixed
+// schedule instead, so there is one scheduler; tests turn them off the same way.
+if (!building && env.DISABLE_BACKGROUND_JOBS !== 'true') {
 	startSectorRotationScheduler();
 	startAlertScheduler();
 	startIntradayPriceScheduler();
-}
-
-/**
- * Vercel freezes an instance as soon as it has replied, and a frozen instance cannot run the
- * database client's idle timer - so its connection would stay open (and counted against the
- * database's small connection limit) until the instance is thrown away. Asking Vercel to keep the
- * instance awake for a moment after the reply lets that timer close the connection first. This is
- * the same request-context hook the @vercel/functions `waitUntil` helper uses. Only needed when the
- * database is reached directly; behind the Neon pooler (see lib/server/db) it does nothing.
- */
-function holdInstanceForIdleConnections() {
-	if (!holdIdleConnections) return;
-	const context = (globalThis as Record<symbol, unknown>)[Symbol.for('@vercel/request-context')] as
-		| { get?: () => { waitUntil?: (promise: Promise<unknown>) => void } | undefined }
-		| undefined;
-	context?.get?.()?.waitUntil?.(new Promise((done) => setTimeout(done, IDLE_GRACE_MS)));
 }
 
 /**
@@ -139,13 +123,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// back to the person, and hide every identity in what is sent back.
 		await unmaskGuestParams(event.url);
 		const response = await runAsGuest(event.url.origin, () => resolve(event));
-		holdInstanceForIdleConnections();
 		return redactGuestResponse(response);
 	}
 
-	const response = await resolve(event);
-	holdInstanceForIdleConnections();
-	return response;
+	return resolve(event);
 };
 
 /**

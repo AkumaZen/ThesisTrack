@@ -106,7 +106,7 @@ async function requestWithAuthRetry(
 // syntax and can silently mangle secrets that contain one (confirmed with the Groww secret
 // this app used previously). A minimal, non-expanding parser avoids that class of bug.
 // ENV_FILE names the file explicitly; otherwise it is the .env next to package.json. Where there
-// is no file at all (Vercel - secrets come from the project settings, unexpanded), the process
+// is no file at all (the production container - secrets come from its environment, unexpanded), the process
 // environment is used as-is.
 let rawEnvCache: Record<string, string | undefined> | null = null;
 

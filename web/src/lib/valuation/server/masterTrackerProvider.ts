@@ -16,7 +16,7 @@ function useMockResearch() { return trackerMocksEnabled() && env.MASTER_TRACKER_
 export function trackerConfiguration() {
 	const aiOff = !aiEnabled();
 	if (useMockResearch()) return { ready: true, mock: true, aiOff, missing: [] as string[] };
-	const missing: string[] = env.VERCEL && !env.CONCALL_SERVICE_TOKEN ? ['CONCALL_SERVICE_TOKEN'] : [];
+	const missing: string[] = env.CONCALL_INTERNAL_URL && !env.CONCALL_SERVICE_TOKEN ? ['CONCALL_SERVICE_TOKEN'] : [];
 	if (!env.OPEN_AI_KEY && !env.OPENAI_API_KEY) missing.push(...['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL'].filter((key) => !env[key]));
 	return { ready: !missing.length && !aiOff, mock: false, aiOff, missing };
 }

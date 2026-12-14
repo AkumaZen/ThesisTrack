@@ -3,7 +3,7 @@ import { env } from '$env/dynamic/private';
 import type { Analysis, Research, TrackerCompany, TrackerModel } from '../masterTracker';
 
 // Never enabled in a production build, even if the flag is accidentally deployed.
-export function trackerMocksEnabled() { return dev && !env.VERCEL && env.MASTER_TRACKER_TEST_MODE === 'true'; }
+export function trackerMocksEnabled() { return dev && env.MASTER_TRACKER_TEST_MODE === 'true'; }
 export function isTrackerTestRequest(url: URL) { return trackerMocksEnabled() && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname); }
 export const mockCompanies = [
 	{ symbol: 'SUPREMEPWR', name: 'Supreme Power Equipment Ltd', bseCode: '999001', sector: 'Power', subsector: 'Transmission & Distribution' },

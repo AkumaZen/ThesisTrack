@@ -1,5 +1,4 @@
 import { json, error } from '@sveltejs/kit';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { BATCH_SIZE, refreshBatch } from '$lib/valuation/server/batchRefresh';
 import { noteManualRefresh } from '$lib/valuation/server/intradayPrices';
@@ -8,7 +7,6 @@ import { noteManualRefresh } from '$lib/valuation/server/intradayPrices';
 // those that only need today's session, a full history fetch for the rest. Read-only accounts are
 // refused by the access policy (lib/access.ts: writes under /api/valuation), as for refresh-series.
 // The time limit is for the worst case, 50 full fetches at the candle rate limit.
-export const config: Config = { maxDuration: 120 };
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as { symbols?: unknown } | null;

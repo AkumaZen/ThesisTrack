@@ -1,6 +1,6 @@
 # Project Memory
 
-Updated 2026-10-19. Single continuity record; one designated Sonnet owner updates it, Opus reviews
+Updated 2026-12-14. Single continuity record; one designated Sonnet owner updates it, Opus reviews
 significant changes. Historical references, loaded only as relevant: `harness/memory/STATE.md`,
 `harness/memory/decisions.md`, `harness/memory/gotchas.md`. Do not treat old records as current task queues.
 
@@ -9,11 +9,14 @@ significant changes. Historical references, loaded only as relevant: `harness/me
   versions, kill triggers, reviews and decisions. Valuation tools under `/valuation/*`.
 - Single SvelteKit/Svelte 5 runes/TypeScript app in `web/`; Drizzle migrations `web/drizzle/`;
   APIs `web/src/routes/api/`; valuation logic `web/src/lib/valuation/`.
-- Neon Postgres: thesis tables `public`, valuation tables `valuation`; pooled connections disable
-  prepared statements. Vercel `thesis-track`, Singapore; push to GitHub master deploys production.
-  Vercel only; EC2 abandoned. Auth uses `tt_session`, admin/read_write/read_only roles.
+- Postgres 16: thesis tables `public`, valuation tables `valuation`. Hosting (since 2026-12-14 branch
+  claude/thesistracker-vps-migration-4d0555): Bluehost VPS 129.121.184.229 in Docker (web adapter-node,
+  concall, postgres, caddy, cron), /opt/thesistrack, user deploy. Push to master = CI, GHCR images by SHA,
+  approval in GitHub env `production`, deploy/deploy.sh (migrate, health, auto rollback). Runbook
+  deploy/README.md. Neon and Vercel to be shut down after VPS verification. Auth `tt_session`, roles
+  admin/read_write/read_only.
 - Page views read stored prices; Angel One refresh jobs batch 50. Master Tracker research uses
-  `services/concall/` Python function, Screener financials and OpenAI `gpt-5.6-luna`.
+  `services/concall/` Python container (`CONCALL_INTERNAL_URL`), Screener financials and OpenAI `gpt-5.6-luna`.
 - Neo-brutalist CSS: `web/src/routes/layout.css`, `web/src/lib/styles/shell.css`; valuation styles
   scoped `.vd`; fit 390px phones. No em dashes; no unnecessary abstractions or dependencies.
 - `thesis_versions`/`position_decisions` append-only. Never edit applied migrations. Apply required
@@ -86,7 +89,8 @@ significant changes. Historical references, loaded only as relevant: `harness/me
   migrations with docker exec -i thesistrack-postgres-1 psql -U thesis -d thesis;
   _prod_migrate.mjs refuses non-production hosts.
 - Python: services/concall/.venv/Scripts/python.exe -m unittest test_server test_hints -v from
-  services/concall. Windows adapter-vercel EPERM is known; verify production builds with `npm run build:linux` (Docker, node:24-bookworm-slim).
+  services/concall. `npm run build` (adapter-node) works on Windows. Migrations: `npm run migrate`
+  (web/scripts/migrate.mjs, public.schema_migrations); fresh DB needs MIGRATE_ALLOW_EMPTY=1.
 
 ## Working mode (decided 2026-10-24)
 - Opus 5.5 works directly in the main session. The master, executor-medium, executor-low and
@@ -124,3 +128,13 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Identity redaction: every guest response passes `redactGuestResponse` (`web/src/lib/server/guestResponse.ts`, pure rules in `guestRedact.ts`, unit-tested): person fields become "Analyst N" by user id (unknown "Team member"), account ids null, `members` emptied, emails/display names in text replaced; `?owner=Analyst N` is mapped back to the email, anything else dropped. Leak probe (116 guest responses) found 0 emails/names. Thesis-page write prompts (Start Your Own Thesis, CustomTables Add/Edit/Delete) are hidden when `session.isReadOnly`.
 - Evidence (2026-10-24, local DB): guest/access/guestContext vitest 39 passed; `npm run check` 0 errors; Playwright guest walkthrough 41/41 at 390px with no guest console errors, 401/403 or 5xx; 0 live fetches blocked in the walkthrough (all routes served stored data). adapter-vercel build not run.
 - Master agent definition removed on user request; sessions run Opus directly, agents only when asked.
+
+## VPS migration (2026-12-14, branch claude/thesistracker-vps-migration-4d0555)
+- Built: adapter-node, Vercel code removed, Dockerfiles (web, concall, deploy/cron), deploy/docker-compose.prod.yml,
+  Caddy :80 (blocks /api/cron/*), cron container = old vercel.json crons + every-minute announcements (UTC),
+  production sets DISABLE_BACKGROUND_JOBS=true. CI ci.yml, CD deploy.yml (rollback_drill input).
+- Verified locally: check 0 errors, vitest 1279/1285 pass + 6 env fixes rerun green, images build, full stack
+  healthy, cron 200s, concall reachable, CSRF origin ok. Server setup ran (docker 29.1, compose 2.40, ufw 22/80/443,
+  root key-only, user deploy) but deploy key not added yet (~/.ssh writes blocked for Claude; user generates it).
+- Pending, need user: deploy key + GitHub secrets/env, /opt/thesistrack/.env, Neon restore (approval), first deploy
+  (approval), push to master (approval), rollback drill, then Vercel/Neon/cron-job.org shutdown.

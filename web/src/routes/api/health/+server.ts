@@ -6,8 +6,9 @@ import type { RequestHandler } from './$types';
 
 const DB_TIMEOUT_MS = 3000;
 
-/** Short commit id of the running build (set by Vercel), so it's clear which code is live. */
-const commit = env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+/** Short commit id of the running build (baked into the image as APP_COMMIT), so it's clear which
+ * code is live; the deploy script compares it with the commit it just deployed. */
+const commit = env.APP_COMMIT?.slice(0, 7) || null;
 
 async function databaseUp(): Promise<boolean> {
 	let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,0 +1,14 @@
+# Production schedules, in UTC (IST = UTC + 5:30). Same jobs as the old vercel.json crons plus
+# the every-minute announcement poll that cron-job.org used to send. Output goes to the
+# container log.
+#
+# Every minute: announcements, alerts, market feeds and one intraday price slice.
+* * * * * /usr/local/bin/call.sh /api/cron/announcements 75 > /proc/1/fd/1 2>&1
+# Mon-Fri 11:00 UTC (16:30 IST): nightly price refresh, breadth and scan snapshots.
+0 11 * * 1-5 /usr/local/bin/call.sh /api/cron/sector-rotation 330 > /proc/1/fd/1 2>&1
+# Catch-ups: Mon-Fri 13:00 UTC (18:30 IST), 15:00 UTC (20:30 IST), Tue-Sat 02:00 UTC (07:30 IST next morning).
+0 13 * * 1-5 /usr/local/bin/call.sh /api/cron/sector-rotation?run=catchup-evening 330 > /proc/1/fd/1 2>&1
+0 15 * * 1-5 /usr/local/bin/call.sh /api/cron/sector-rotation?run=catchup-night 330 > /proc/1/fd/1 2>&1
+0 2 * * 2-6 /usr/local/bin/call.sh /api/cron/sector-rotation?run=catchup-morning 330 > /proc/1/fd/1 2>&1
+# Mon-Fri 09:30 UTC (15:00 IST): fair-value price checks.
+30 9 * * 1-5 /usr/local/bin/call.sh /api/cron/alerts 150 > /proc/1/fd/1 2>&1

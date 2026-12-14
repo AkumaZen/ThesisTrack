@@ -1,0 +1,5 @@
+# Rollback drill only (deploy.yml "rollback_drill" input): the new web container exits at start,
+# /api/health never answers for the new commit, and deploy.sh must roll back on its own.
+services:
+  web:
+    command: ["node", "-e", "console.error('Rollback drill: this web container refuses to start.'); process.exit(1)"]

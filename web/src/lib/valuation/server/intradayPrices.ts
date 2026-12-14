@@ -409,8 +409,8 @@ export async function runIntradaySlice(
 	}
 }
 
-/** The in-process stand-in for the cron piggyback (a long-running server such as local dev; on
- *  Vercel the every-minute cron calls `runIntradaySlice` instead). Safe to call more than once. */
+/** The in-process stand-in for the cron piggyback (a long-running server such as local dev; in
+ *  production the every-minute cron calls `runIntradaySlice` instead). Safe to call more than once. */
 export function startIntradayPriceScheduler() {
 	const g = globalThis as unknown as { __intradayPricesStarted?: boolean; __intradayPricesBusy?: boolean };
 	if (g.__intradayPricesStarted) return;

@@ -1,5 +1,4 @@
 import { json, error } from '@sveltejs/kit';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { refreshLongRange } from '$lib/valuation/server/longRangeStore';
 import { LONG_RANGE_BATCH_SIZE } from '$lib/valuation/longRange';
@@ -7,7 +6,6 @@ import { LONG_RANGE_BATCH_SIZE } from '$lib/valuation/longRange';
 // Stores the 5-year high and the close three years ago of up to LONG_RANGE_BATCH_SIZE companies
 // (one Angel One candle request each, within the candle rate limit). Resumable: the plan is the
 // companies with no stored row. Read-only accounts are refused by the access policy (a write).
-export const config: Config = { maxDuration: 120 };
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as { symbols?: unknown } | null;

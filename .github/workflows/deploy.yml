@@ -1,0 +1,112 @@
+name: Deploy
+
+# Push to master: CI, then build and push the three images to GHCR tagged with the commit SHA,
+# then wait for approval in the "production" environment, then deploy to the VPS over SSH.
+# deploy/deploy.sh runs migrations, starts the new version, polls /api/health and rolls back to the
+# previous release when the new one never becomes healthy.
+# Run it by hand (Actions > Deploy > Run workflow) to redeploy master or to run the rollback drill.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      rollback_drill:
+        description: "Rollback drill: deploy a web container that fails on purpose, expect automatic rollback"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  IMAGE_PREFIX: ghcr.io/akumazen/thesistrack
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Build and push ${{ matrix.name }}
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: web, context: web }
+          - { name: concall, context: services/concall }
+          - { name: cron, context: deploy/cron }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:${{ github.sha }}
+          build-args: APP_COMMIT=${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    name: Deploy to VPS
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: http://129.121.184.229
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH key and known host
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "${{ secrets.VPS_HOST }}" > ~/.ssh/config
+      - name: Copy deploy files
+        run: |
+          scp -q deploy/docker-compose.prod.yml deploy/docker-compose.drill.yml deploy/deploy.sh deploy/dc vps:/opt/thesistrack/
+          scp -q deploy/caddy/Caddyfile vps:/opt/thesistrack/caddy/Caddyfile
+          ssh vps 'mkdir -p /opt/thesistrack/scripts'
+          scp -q deploy/scripts/restore-from-neon.sh vps:/opt/thesistrack/scripts/
+          ssh vps 'chmod 750 /opt/thesistrack/deploy.sh /opt/thesistrack/dc /opt/thesistrack/scripts/restore-from-neon.sh'
+      - name: Deploy ${{ github.sha }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRILL: ${{ inputs.rollback_drill && '--drill' || '' }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" >/dev/null
+          set +e
+          ssh vps "/opt/thesistrack/deploy.sh ${{ github.sha }} $DRILL"
+          status=$?
+          ssh vps 'docker logout ghcr.io' >/dev/null
+          if [ -n "$DRILL" ]; then
+            if [ "$status" -ne 0 ] && ssh vps 'curl -fsS -m 5 http://127.0.0.1/api/health'; then
+              echo "Rollback drill passed: the broken deploy failed and the previous release is healthy."
+              exit 0
+            fi
+            echo "Rollback drill FAILED (deploy exit $status)."
+            exit 1
+          fi
+          exit $status

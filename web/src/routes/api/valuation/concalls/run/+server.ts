@@ -5,7 +5,6 @@ import { analyseBatch, MAX_ANALYSES_PER_RUN, modelConfig, refreshBatch } from '$
 import { AI_OFF_MESSAGE, aiEnabled } from '$lib/valuation/server/aiSwitch';
 import type { RequestHandler } from './$types';
 
-export const config = { maxDuration: 300 };
 
 const body = z.object({
 	mode: z.enum(['refresh', 'analyse']),

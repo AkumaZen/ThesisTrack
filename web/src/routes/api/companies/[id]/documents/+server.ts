@@ -4,7 +4,6 @@ import type { RequestHandler } from './$types';
 import { requireActor, requireWriteActor, handleAuthError } from '$lib/server/http';
 import { documentCompany, documentResponse, refreshCompanyDocuments } from '$lib/server/services/companyDocuments';
 
-export const config = { maxDuration: 300 };
 export const GET: RequestHandler = async ({ locals, params }) => {
 	try {
 		requireActor(locals.actor);

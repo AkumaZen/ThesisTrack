@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { requireCronSecret } from '$lib/server/cron';
 import { PRICE_BUDGET_MS, warmAllSectors } from '$lib/valuation/server/sectorRotationScheduler';
@@ -8,12 +7,11 @@ import { refreshBreadth } from '$lib/valuation/server/breadthStore';
 import { appendDailyBreadth } from '$lib/valuation/server/breadthDmaStore';
 import { runScanSnapshots } from '$lib/valuation/server/scanSnapshotJob';
 
-// Vercel stand-in for the in-process price refresh (see hooks.server.ts). Hobby plan: each weekday
-// after the close, plus later catch-up runs the same evening (vercel.json). Every symbol is cached
+// Cron stand-in for the in-process price refresh (see hooks.server.ts): each weekday after the
+// close, plus later catch-up runs (deploy/cron/crontab). Every symbol is cached
 // as soon as it is fetched and the stalest go first, so a run that hits its time budget leaves the
 // caches warmer and the next run carries on from there; a run with nothing stale is cheap (one
 // quote request per 50 symbols).
-export const config: Config = { maxDuration: 300 };
 
 export const GET: RequestHandler = async ({ request }) => {
 	requireCronSecret(request);

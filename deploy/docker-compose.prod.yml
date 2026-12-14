@@ -1,0 +1,105 @@
+# Production stack on the VPS (/opt/thesistrack). Images are built by GitHub Actions and pulled
+# from GHCR; nothing is built here. Use ./dc (same folder) instead of plain `docker compose`: it
+# passes .env (secrets, written by hand) and release.env (IMAGE_TAG, written by deploy.sh).
+#
+#   ./dc ps            ./dc logs -f web          ./dc logs --tail 50 cron
+#   ./dc run --rm migrate node scripts/migrate.mjs --status
+name: thesistrack
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-database-url: &database-url postgresql://thesis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/thesis
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: thesis
+      POSTGRES_DB: thesis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published port: only containers on this network reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thesis -d thesis"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    shm_size: 256m
+    logging: *logging
+
+  # One-off: `./dc run --rm migrate` (deploy.sh does this before starting a new app version).
+  migrate:
+    image: ghcr.io/akumazen/thesistrack-web:${IMAGE_TAG:?IMAGE_TAG missing, run through deploy.sh or ./dc}
+    profiles: [tools]
+    command: ["node", "scripts/migrate.mjs"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+
+  web:
+    image: ghcr.io/akumazen/thesistrack-web:${IMAGE_TAG:?IMAGE_TAG missing, run through deploy.sh or ./dc}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: *database-url
+      # Public address of the site (CSRF check for form posts). Change with the domain later.
+      ORIGIN: ${APP_ORIGIN:-http://129.121.184.229}
+      # Thesis images are up to ~1.4 MB; adapter-node's default limit is 512 KB.
+      BODY_SIZE_LIMIT: 8M
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: "1"
+      # The cron container is the only scheduler in production.
+      DISABLE_BACKGROUND_JOBS: "true"
+      CONCALL_INTERNAL_URL: http://concall:8000
+      CONCALL_SERVICE_URL: ""
+    depends_on:
+      postgres: { condition: service_healthy }
+      concall: { condition: service_started }
+    logging: *logging
+
+  concall:
+    image: ghcr.io/akumazen/thesistrack-concall:${IMAGE_TAG:?IMAGE_TAG missing, run through deploy.sh or ./dc}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *database-url
+      CONCALL_SERVICE_TOKEN: ${CONCALL_SERVICE_TOKEN:?set CONCALL_SERVICE_TOKEN in .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  cron:
+    image: ghcr.io/akumazen/thesistrack-cron:${IMAGE_TAG:?IMAGE_TAG missing, run through deploy.sh or ./dc}
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+    depends_on:
+      - web
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      # Uncomment with the domain (and HTTP/3) when HTTPS is set up:
+      # - "443:443"
+      # - "443:443/udp"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

@@ -7,16 +7,20 @@ export type DocumentLink = { url: string; title: string; date?: string };
 /** Identity hints and Screener's concall links let the document service work when BSE's API is blocked. */
 export type DocumentRequest = { bseCode: string; quarters: string[]; refresh: boolean; nseSymbol?: string; documentLinks?: DocumentLink[] };
 
+/**
+ * Company documents (concall transcripts, presentations) through the Python service in
+ * services/concall, whose PDFs persist in valuation.master_tracker_documents. In production the
+ * service is its own container on the internal Docker network (CONCALL_INTERNAL_URL, for example
+ * http://concall:8000); locally, without that URL, it runs as a subprocess from the repo.
+ */
 export async function internalTrackerDocuments(input: DocumentRequest) {
-	if (env.VERCEL) {
-		const host = env.VERCEL_URL;
-		if (!host || !env.CONCALL_SERVICE_TOKEN) throw new Error('Internal document function is not configured');
-		const response = await fetch(`https://${host}/_internal/concall-research`, {
-			method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.CONCALL_SERVICE_TOKEN}`,
-				...(env.VERCEL_AUTOMATION_BYPASS_SECRET ? { 'x-vercel-protection-bypass': env.VERCEL_AUTOMATION_BYPASS_SECRET } : {}) },
+	if (env.CONCALL_INTERNAL_URL) {
+		if (!env.CONCALL_SERVICE_TOKEN) throw new Error('Internal document service is not configured');
+		const response = await fetch(new URL('/_internal/concall-research', env.CONCALL_INTERNAL_URL), {
+			method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.CONCALL_SERVICE_TOKEN}` },
 			body: JSON.stringify(input), signal: AbortSignal.timeout(180000)
 		});
-		if (!response.ok) throw new Error(`Internal document function returned HTTP ${response.status}`);
+		if (!response.ok) throw new Error(`Internal document service returned HTTP ${response.status}`);
 		return response.json();
 	}
 	const directory = resolve('../services/concall');

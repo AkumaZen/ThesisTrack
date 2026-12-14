@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('$lib/server/db', () => ({ db: { execute } }));
-vi.mock('$env/dynamic/private', () => ({ env: { VERCEL_GIT_COMMIT_SHA: 'abcdef1234567890' } }));
+vi.mock('$env/dynamic/private', () => ({ env: { APP_COMMIT: 'abcdef1234567890' } }));
 
 import { GET } from './+server';
 

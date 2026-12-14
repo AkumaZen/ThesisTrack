@@ -1,5 +1,5 @@
 // "Refresh all sectors": the client walks the whole sector tree in batches of up to 50 companies
-// (Vercel Hobby functions time out, so no single server call could do it). Order: the Nifty 50
+// (short requests keep each call well inside proxy and client timeouts). Order: the Nifty 50
 // every sector is measured against, then the companies sector by sector, subsector by subsector,
 // each once. The server brings each batch up to date from one quote request where it can
 // (POST /api/valuation/refresh-batch).

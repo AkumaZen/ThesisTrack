@@ -8,7 +8,6 @@ import type { RequestHandler } from './$types';
 import type { TrackerProgress } from '$lib/valuation/trackerProgress';
 import { getSavedValuationRow } from '$lib/valuation/server/savedValuationsStore';
 
-export const config = { maxDuration: 300 };
 const busy = new Set<string>();
 const postSchema = z.discriminatedUnion('action', [
 	z.object({ action: z.literal('edit-model'), baseVersion: z.number().int() }),

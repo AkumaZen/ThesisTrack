@@ -13,12 +13,11 @@ import { env } from '$env/dynamic/private';
 import { AI_OFF_MESSAGE, aiEnabled } from '$lib/valuation/server/aiSwitch';
 
 // Python's _default_log_dir() resolves to <repo_root>/logs/llm_calls (three
-// parents up from app/llm/client.py) unless VERCEL is set, in which case it
-// falls back to /tmp/logs/llm_calls (Vercel's deployed FS is read-only
-// outside /tmp). This file lives at web/src/lib/server/llm/client.ts, so the
-// equivalent "repo root" is four parents up from web/src/lib/server/llm.
+// parents up from app/llm/client.py). This file lives at web/src/lib/server/llm/client.ts, so the
+// equivalent "repo root" is four parents up from web/src/lib/server/llm. The production image sets
+// LLM_LOG_DIR, because the built bundle lives elsewhere and the image is read-only for the app user.
 function defaultLogDir(): string {
-	if (env.VERCEL) return path.join('/tmp', 'logs', 'llm_calls');
+	if (env.LLM_LOG_DIR) return env.LLM_LOG_DIR;
 	const here = path.dirname(fileURLToPath(import.meta.url));
 	return path.join(here, '..', '..', '..', '..', '..', 'logs', 'llm_calls');
 }

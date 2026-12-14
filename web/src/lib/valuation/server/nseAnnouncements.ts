@@ -1,7 +1,7 @@
 import { parseNseAnnouncements, type ParsedAnnouncement } from '../announcements';
 
 // Same browser-like headers the Python concall downloader uses against NSE
-// (services/concall/concall_downloader/sources/nse.py). NSE answers these without cookies from Vercel.
+// (services/concall/concall_downloader/sources/nse.py). NSE answers these without cookies from a server.
 export const NSE_HEADERS = {
 	'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; rv:109.0) Gecko/20100101 Firefox/118.0',
 	Accept: '*/*',

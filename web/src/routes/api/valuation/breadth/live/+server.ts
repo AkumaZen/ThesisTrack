@@ -1,5 +1,4 @@
 import { json, error } from '@sveltejs/kit';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { recomputeBreadthDma } from '$lib/valuation/server/breadthDmaStore';
 import { refreshBreadth } from '$lib/valuation/server/breadthStore';
@@ -13,7 +12,6 @@ import { loadLiveContext, noteManualRefresh, refreshLiveBatch } from '$lib/valua
 //   { step: 'cards' | 'market' }   -> recompute the table/cards, or the whole-market chart
 // A write, so read-only accounts are refused by the access policy (lib/access.ts). Each batch marks the
 // background pass busy, like Refresh all sectors, so the two never fight over the quotes.
-export const config: Config = { maxDuration: 120 };
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as { step?: unknown; symbols?: unknown } | null;

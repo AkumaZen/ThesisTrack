@@ -1,14 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { requireCronSecret } from '$lib/server/cron';
 import { liveMarketIntel, runAnnouncementCheck } from '$lib/valuation/server/announcementJob';
 import { runIntradaySlice, SLICE_BUDGET_MS } from '$lib/valuation/server/intradayPrices';
 
-// Called every minute by an external scheduler (cron-job.org) with `Authorization: Bearer $CRON_SECRET`:
-// Vercel Hobby crons run once a day, which is too slow for announcement alerts.
-export const config: Config = { maxDuration: 60 };
+// Called every minute by the cron container (deploy/cron/crontab) with `Authorization: Bearer $CRON_SECRET`.
 
 // After the alerts, the same call works one slice of the background price pass (see
 // intradayPrices.ts) with whatever time is left, so alerts are never delayed by it and it never

@@ -25,6 +25,8 @@ describe.skipIf(!dbUp)('migration 0034: team lists become sections', () => {
 	beforeAll(async () => {
 		const mk = async (tag: string) =>
 			(await db.insert(users).values({ email: `vt-wl-${tag}-${RUN}@example.test`, passwordHash: 'x', displayName: `VtWl.${tag}.${RUN}` }).returning({ id: users.id }))[0].id;
+		// An orphan list goes to the earliest active admin; a fresh database (CI) has none yet.
+		await db.insert(users).values({ email: `vt-wl-admin-${RUN}@example.test`, passwordHash: 'x', displayName: `VtWl.admin.${RUN}`, role: 'admin' });
 		byEmail = await mk('email');
 		byName = await mk('name');
 		// A section the email owner already has, so the copy of a same-named list needs a suffix.

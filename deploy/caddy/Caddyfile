@@ -1,0 +1,16 @@
+# Until the domain is set up the site is plain HTTP on the server's IP. For HTTPS later, replace
+# ":80" with the domain name (Caddy then gets and renews the certificate itself), publish 443 in
+# docker-compose.prod.yml and set APP_ORIGIN=https://<domain> in .env.
+:80 {
+	encode zstd gzip
+
+	# The cron container calls the app directly on the internal network; nobody outside needs these.
+	@cron path /api/cron /api/cron/*
+	respond @cron 404
+
+	request_body {
+		max_size 10MB
+	}
+
+	reverse_proxy web:3000
+}

@@ -1,6 +1,6 @@
 # ThesisTrack system reference
 
-Written 2026-11-03 from the code on branch `feat/guest-mode` (33 commits ahead of `master`).
+Written 2026-11-03 from the code on branch `feat/guest-mode`; hosting sections updated 2026-12-14 for the move from Vercel and Neon to the VPS.
 It is for any agent or developer who needs to understand, rebuild or change the app.
 Every claim here points at a file; when this document and the code disagree, the code wins, and this file should be corrected.
 
@@ -44,18 +44,20 @@ The user guide for end users is `docs/user-guide.md`.
 ## 2. Architecture at a glance
 
 ```
-Browser (Svelte 5 SPA, CSR only)                    cron-job.org (every minute)
-   |  session cookie tt_session / guest cookie tt_guest        |  Bearer CRON_SECRET
-   v                                                          v
-Vercel project "thesis-track", region sin1, Node 24 runtime
-  SvelteKit app (web/)                                   Python function (same deployment)
-   - hooks.server.ts: auth, access policy, guest mode     /_internal/concall-research
-   - +page.server.ts loads (valuation tools)              services/concall (FastAPI + downloader)
-   - /api/** JSON endpoints                                 fetches concall PDFs from
-   - /api/cron/** scheduled jobs                            Screener links, NSE, BSE, company IR
+Browser (Svelte 5 SPA, CSR only)
+   |  session cookie tt_session / guest cookie tt_guest
+   v
+VPS 129.121.184.229 (Ubuntu, Docker, /opt/thesistrack, deploy/docker-compose.prod.yml)
+  caddy :80 (blocks /api/cron/* from outside)
+   v
+  web: SvelteKit app (web/, adapter-node)              concall: Python service (services/concall)
+   - hooks.server.ts: auth, access policy, guest mode    POST /_internal/concall-research
+   - +page.server.ts loads (valuation tools)  ------->   fetches concall PDFs from Screener
+   - /api/** JSON endpoints                              links, NSE, BSE, company IR
+   - /api/cron/** scheduled jobs  <---- cron container (Bearer CRON_SECRET, deploy/cron/crontab)
    |                                                         |
    v                                                         v
-Neon Postgres (pooled connection)  <---------------------- stores PDFs in valuation.master_tracker_documents
+postgres: Postgres 16 container (volume pgdata, no public port) <-- PDFs in valuation.master_tracker_documents
    schema public    : thesis tables, users, sessions, showcase
    schema valuation : everything else (prices, valuations, alerts, filings, scans...)
 
@@ -95,8 +97,9 @@ Live code:
 | `web/scripts/` | One-off and operational Node scripts (section 10). |
 | `web/_prod_*.mjs` | Production database tools that refuse any non-production host. |
 | `web/tests/` | Vitest integration tests, Playwright e2e (`tests/e2e`) and opt-in live tests (`tests/live`). |
-| `web/vercel.json` | Region `sin1` and the two Vercel crons. |
-| `services/concall/` | Python document downloader for the Master Tracker and Concalls (packaged into the same Vercel deployment). |
+| `deploy/` | Production stack: compose file, Caddy, cron image, deploy and setup scripts, runbook (`deploy/README.md`). |
+| `.github/workflows/` | `ci.yml` (check, tests, build) and `deploy.yml` (images to GHCR, approval, deploy to the VPS). |
+| `services/concall/` | Python document downloader for the Master Tracker and Concalls (its own container in production). |
 | `research/` | Inputs and notes for the market cap universe and sector taxonomy (CSV, JSON, findings). |
 | `docs/` | This file, the user guide, Master Tracker notes and test reports. |
 | `.claude/project-memory.md` | Running status notes for agents (current work, open decisions). Read it before meaningful work. |
@@ -112,14 +115,13 @@ Historical or stale, do not treat as current:
 | `BUILD_PLAN.md`, `BUILD_PLAN_OLD.md`, `Steps-to-be-executed.md`, `Continual Harness.md`, `TO DO`, `BUGS-TO-FIX.md` | Planning history. |
 | `harness/memory/*`, `harness/journal/*`, `harness/skills/add-api-endpoint.md`, `harness/skills/continuous-review.md` | Older agent-harness records; `add-api-endpoint.md` describes the FastAPI shape. |
 | `web/README.md` | The default SvelteKit template README. |
-| root `vercel.json` (`{}`), root `package.json`, `neon.ts` | Not used by the app build. |
 | `.production.env` | Points at a retired Aiven database. Never use it. |
 
 ---
 
 ## 4. Tech stack and conventions
 
-- SvelteKit 2 with `@sveltejs/adapter-vercel` (`runtime: 'nodejs24.x'`), Svelte 5 runes forced for all project files (`web/vite.config.ts`).
+- SvelteKit 2 with `@sveltejs/adapter-node` (output `web/build`, run with `node build` on Node 24), Svelte 5 runes forced for all project files (`web/vite.config.ts`).
 - The root layout sets `ssr = false` (`web/src/routes/+layout.ts`): the app is client-rendered. Thesis pages load data in universal `+page.ts` loads through `$lib/api` (passing SvelteKit's `fetch`); valuation tools use `+page.server.ts` loads, which still run on the server.
 - Database: Drizzle ORM (`drizzle-orm/postgres-js`). The SQL files in `web/drizzle/` are the source of truth for the schema; the Drizzle TypeScript files describe it for queries. Drizzle's journal only lists `0000` to `0009`; later migrations are applied by hand (section 6.3).
 - Validation: zod 4 on every API body and every AI output.
@@ -171,13 +173,12 @@ Anyone can explore without an account.
 
 ### 5.4 Hook order (`web/src/hooks.server.ts`)
 
-1. On a long-running server (not Vercel, not build, `DISABLE_BACKGROUND_JOBS != 'true'`), start the in-process schedulers (section 8).
+1. Unless building or `DISABLE_BACKGROUND_JOBS=true` (production and tests set it), start the in-process schedulers (section 8).
 2. Local Playwright mock scope: when `MASTER_TRACKER_TEST_MODE=true` in dev on a loopback host, Master Tracker, Compare and Ingest routes get a fake user and mocked responses (`masterTrackerMock.ts`). Never active in production builds.
 3. Resolve the session cookie to a user, else the guest cookie to `GUEST_USER`; resolve `locals.actor`.
 4. Apply `decideAccess` (redirect or JSON error).
 5. For guests: showcase check, unmask params, run inside `runAsGuest`, redact the response.
-6. On Vercel with a direct (non-pooler) database URL, keep the instance awake `IDLE_GRACE_MS` after replying so idle connections close.
-7. `handleError` logs one line with an 8-character error id and shows only that id to the user.
+6. `handleError` logs one line with an 8-character error id and shows only that id to the user.
 
 ---
 
@@ -186,8 +187,7 @@ Anyone can explore without an account.
 ### 6.1 Connection (`web/src/lib/server/db/index.ts`)
 
 - `DATABASE_URL` is required (except during `vite build`).
-- Production uses Neon's pooler host (contains `-pooler.`): prepared statements are turned off (PgBouncer transaction mode), pool max 3.
-- A direct URL on Vercel uses max 1 connection with a 1 second idle timeout (a burst of instances once exhausted a small database's connection limit).
+- Production is one Node process talking straight to the Postgres container: pool max `DATABASE_POOL_MAX` (default 10), prepared statements on, 30 s idle timeout. (Neon's pooler, which needed prepared statements off, is gone.)
 - One Drizzle instance covers both schemas.
 
 ### 6.2 Schemas and tables
@@ -239,8 +239,9 @@ Anyone can explore without an account.
 - Files: `web/drizzle/NNNN_name.sql`, statements separated by `--> statement-breakpoint`. New files should be idempotent (`IF NOT EXISTS`) and additive.
 - Never edit an applied migration; add a new one.
 - Local: `docker exec -i thesistrack-postgres-1 psql -U thesis -d thesis < web/drizzle/NNNN_x.sql` (Docker Postgres from the root `docker-compose.yml`, port 45432).
-- Production: `node web/_prod_migrate.mjs <envFile> web/drizzle/NNNN_x.sql`. `_prod_db.mjs` reads `NEON_DB_URL` or `DATABASE_URL` from the env file, switches to the direct host, prints only the host and refuses anything that is not Neon endpoint `ep-damp-haze-azf572ro`.
-- Order: apply a required migration to production before pushing the code that depends on it (pushing master deploys). Production migrations need explicit user approval.
+- Runner: `web/scripts/migrate.mjs` (`npm run migrate`) applies every `NNNN_*.sql` not yet in `public.schema_migrations`, in order, one transaction each, and records name and checksum. `--status` lists, `--baseline NNNN` records files as applied without running them (only for a restored database). It refuses an empty database unless `MIGRATE_ALLOW_EMPTY=1` (CI, fresh local), and fails if an applied file was edited.
+- Production: every deploy runs it (`migrate` service) before the new app starts (`deploy/deploy.sh`). Migrations must stay additive, because an automatic rollback runs the previous app on the migrated schema. Approving the deploy approves its migrations.
+- The old `web/_prod_*.mjs` tools only accept the Neon host; they are for the one-time data move and can be deleted once Neon is shut down.
 - After adding a table, also describe it in the Drizzle schema files if the app queries it.
 
 ### 6.4 Append-only enforcement
@@ -274,7 +275,7 @@ Each subsection lists: what it does, where the UI is, the APIs, the server code,
 
 - Observations (`POST /api/companies/[id]/observations`, `server/services/observations.ts`) store metric values for a period, then run the rule engine.
 - Rule engine (`server/services/ruleEngine.ts`): for each scenario's current-version kill triggers that are fully configured and not manual-check, compare the observation for the period with the threshold. A breach must persist for `grace_periods` consecutive periods to fire. A fired `kill` proposes `broken`, a fired `warn` proposes `watch_closely`, as a pending `status_proposals` row (deduplicated per trigger and period). Missing data is a gap, not a breach. `web/scripts/sync-observations.mjs` turns a thesis's `model_specific_metrics` snapshot into observations.
-- AI reviewer (`POST /api/companies/[id]/ai-review`, `server/services/aiReviewer.ts`, prompt `server/llm/prompts.ts`): sends the thesis, the last four periods of observations and rule findings to the Anthropic Messages API (`ANTHROPIC_API_KEY`, model `ANTHROPIC_MODEL`, default `claude-sonnet-5`), expects JSON `{verdict, confidence, reasoning_chain, evidence_used, unresolved_questions}`, retries once on bad JSON and writes an `ai_proposed` proposal. It never sets the status itself. Every call is logged to `logs/llm_calls` (or `/tmp` on Vercel).
+- AI reviewer (`POST /api/companies/[id]/ai-review`, `server/services/aiReviewer.ts`, prompt `server/llm/prompts.ts`): sends the thesis, the last four periods of observations and rule findings to the Anthropic Messages API (`ANTHROPIC_API_KEY`, model `ANTHROPIC_MODEL`, default `claude-sonnet-5`), expects JSON `{verdict, confidence, reasoning_chain, evidence_used, unresolved_questions}`, retries once on bad JSON and writes an `ai_proposed` proposal. It never sets the status itself. Every call is logged to `logs/llm_calls` (in production `LLM_LOG_DIR`, `/tmp/llm_calls` inside the container).
 - Resolution (`POST /api/proposals/[id]/resolve`, `server/services/audit.ts` `resolveProposal`): accept or reject; overriding a fired kill trigger requires a non-empty note; writes `status_events` with an `override` flag.
 - Quarterly review (`POST/PUT /api/companies/[id]/health-check`, `submitHealthCheck`): one `health_checks` row per period; a verdict that overrides an active fired kill trigger also needs a note.
 - Close out (`POST /api/companies/[id]/outcome`, `closeOutcome`): sets outcome, exit date and a one-line lesson.
@@ -317,7 +318,7 @@ More operational detail: `docs/master-tracker.md`; testing procedure: `harness/s
   3. Documents for the selected quarters: the Python service (`services/concall`) through `internalTrackerDocuments` (same deployment) or `CONCALL_SERVICE_URL`. Research bundles are cached a day in `master_tracker_research`.
   4. Analysis: OpenAI Responses API, model `OPENAI_MODEL` (default and required for live tests: `gpt-5.6-luna`), strict JSON schema, the model returns evidence ids and the server inserts the exact excerpt, URL and page. Historical tax is reconciled to PBT minus PAT.
   5. The result is a per-user draft in `master_tracker_previews`; the analyst accepts, edits or excludes each item; saving checks the company `version` (409 on conflict). Accepted valuations can be synced to the watchlist record (`trackerWatchlist.ts`) without overwriting other methods.
-- Python document service (`services/concall/server.py`, `internal.py`, `concall_downloader/`): FastAPI `POST /research` (Bearer `CONCALL_SERVICE_TOKEN`) with `bseCode`, optional `nseSymbol`, `isin`, `documentLinks`, quarter-end dates. It downloads transcripts, presentations, annual reports and other updates for the window from 92 days before the first quarter to 100 days after the last, using Screener links, NSE, BSE and company investor-relations pages, classifies and dates them, extracts page text with pypdf (over 200 pages or no text is reported, never truncated) and returns pages. `internal.py` stores PDFs in `valuation.master_tracker_documents` under a Postgres advisory lock. BSE's API often returns 403 from cloud hosts; Screener and NSE cover most cases. `web/scripts/package-concall.mjs` bundles it as a Python 3.12 Vercel function at `/_internal/concall-research` (300 s).
+- Python document service (`services/concall/server.py`, `internal.py`, `concall_downloader/`): FastAPI `POST /research` (Bearer `CONCALL_SERVICE_TOKEN`) with `bseCode`, optional `nseSymbol`, `isin`, `documentLinks`, quarter-end dates. It downloads transcripts, presentations, annual reports and other updates for the window from 92 days before the first quarter to 100 days after the last, using Screener links, NSE, BSE and company investor-relations pages, classifies and dates them, extracts page text with pypdf (over 200 pages or no text is reported, never truncated) and returns pages. `internal.py` stores PDFs in `valuation.master_tracker_documents` under a Postgres advisory lock. BSE's API often returns 403 from cloud hosts; Screener and NSE cover most cases. In production it is the `concall` container running `internal.py`'s app; the web app calls `POST http://concall:8000/_internal/concall-research` (`CONCALL_INTERNAL_URL`, 180 s timeout), which keeps PDFs in Postgres.
 - Mock harness: `npm run dev:tracker` (port 5180, in-memory, fake database URL) and Playwright `npm run test:tracker` (port 5179). Requires dev build, loopback host and `MASTER_TRACKER_TEST_MODE=true`.
 
 ### 7.6 Valuation: Concalls and Red flags
@@ -420,16 +421,16 @@ Personal alerts (Web Push and Telegram):
 
 | Trigger | Endpoint or function | What it does |
 | --- | --- | --- |
-| cron-job.org, every minute, `Authorization: Bearer $CRON_SECRET` | `GET/POST /api/cron/announcements` (60 s) | `runAnnouncementCheck`: tag backlog, fetch tracked companies' announcements (last 3 days, 4 at a time), summarise up to 5, deliver pushes, price alerts, then within a 30 s extras budget: board-meeting calendar, bulk/block deals, shareholding, deal and holding alerts, market-wide feeds (`runMarketIntel`). With time left (at least 5 s of a 50 s budget) one slice of the intraday price pass (`runIntradaySlice`). |
-| Vercel cron `0 11 * * 1-5` (16:30 IST), catch-ups `0 13 * * 1-5` (18:30), `0 15 * * 1-5` (20:30), `0 2 * * 2-6` (07:30 next morning) | `GET /api/cron/sector-rotation` (300 s; the catch-ups add `?run=` so each is its own cron entry) | Under the price lease: `warmAllSectors` (stalest first, every basket, watchlist and market cap universe symbol; history fetches stop after the 150 s `PRICE_BUDGET_MS`, the rest wait for the next run), then `refreshBreadth`, `appendDailyBreadth`, `runScanSnapshots`. A run with nothing stale costs one quote request per 50 symbols. Returns the price tally (`prices`) and `pricesMs`. |
-| Vercel cron `30 9 * * 1-5` (15:00 IST) | `GET /api/cron/alerts` (120 s) | `runPriceChecks` (fair value crossings; skips outside market hours). |
+| Cron container, every minute, `Authorization: Bearer $CRON_SECRET` | `GET/POST /api/cron/announcements` (60 s) | `runAnnouncementCheck`: tag backlog, fetch tracked companies' announcements (last 3 days, 4 at a time), summarise up to 5, deliver pushes, price alerts, then within a 30 s extras budget: board-meeting calendar, bulk/block deals, shareholding, deal and holding alerts, market-wide feeds (`runMarketIntel`). With time left (at least 5 s of a 50 s budget) one slice of the intraday price pass (`runIntradaySlice`). |
+| Cron container `0 11 * * 1-5` UTC (16:30 IST), catch-ups `0 13 * * 1-5` (18:30), `0 15 * * 1-5` (20:30), `0 2 * * 2-6` (07:30 next morning) | `GET /api/cron/sector-rotation` (300 s; the catch-ups add `?run=` so each is its own cron entry) | Under the price lease: `warmAllSectors` (stalest first, every basket, watchlist and market cap universe symbol; history fetches stop after the 150 s `PRICE_BUDGET_MS`, the rest wait for the next run), then `refreshBreadth`, `appendDailyBreadth`, `runScanSnapshots`. A run with nothing stale costs one quote request per 50 symbols. Returns the price tally (`prices`) and `pricesMs`. |
+| Cron container `30 9 * * 1-5` UTC (15:00 IST) | `GET /api/cron/alerts` (120 s) | `runPriceChecks` (fair value crossings; skips outside market hours). |
 | Manual | `/api/cron/market-intel` | Extra top-up of the NSE feeds. |
 | Manual or script | `/api/cron/breadth-backfill?budget=&retry=1&rebuild=1` | One slice of the whole-market breadth backfill. |
-| Long-running server only (local dev, container) | `startSectorRotationScheduler`, `startAlertScheduler`, `startIntradayPriceScheduler` in `hooks.server.ts` | Price refresh at 09:30, 12:30, 15:30, 16:30 IST (`refreshSlots.ts`); price checks every 10 minutes in market hours; intraday passes. Disabled with `DISABLE_BACKGROUND_JOBS=true`. |
+| Local dev only (production sets `DISABLE_BACKGROUND_JOBS=true`) | `startSectorRotationScheduler`, `startAlertScheduler`, `startIntradayPriceScheduler` in `hooks.server.ts` | Price refresh at 09:30, 12:30, 15:30, 16:30 IST (`refreshSlots.ts`); price checks every 10 minutes in market hours; intraday passes. Disabled with `DISABLE_BACKGROUND_JOBS=true`. |
 
 Intraday price passes (`server/intradayPrices.ts`): a new pass every 30 minutes from 09:15 to 15:30 IST on weekdays plus one settle pass after 16:00, worked in 15 s slices with a cursor in `app_meta`; a lease keeps it from overlapping the nightly job or a manual refresh.
 
-Vercel Hobby crons can run only once a day each (and fire anywhere within the scheduled hour), which is why the per-minute work goes through cron-job.org and the price catch-ups are separate entries.
+All schedules live in `deploy/cron/crontab` (UTC); the cron container calls `http://web:3000` directly and logs one line per call (`./dc logs cron` on the server). Caddy refuses `/api/cron/*` from outside.
 All cron endpoints return 503 when `CRON_SECRET` is not configured.
 
 ---
@@ -487,14 +488,15 @@ Internal: `POST /_internal/concall-research` (Python, Bearer `CONCALL_SERVICE_TO
 
 | Variable | Used for |
 | --- | --- |
-| `DATABASE_URL` | Postgres (Neon pooler in production). |
+| `DATABASE_URL` | Postgres. Production: built by `deploy/docker-compose.prod.yml` from `POSTGRES_PASSWORD`. |
+| `POSTGRES_PASSWORD`, `APP_ORIGIN`, `DATABASE_POOL_MAX` | Production stack: database password (hex), public origin (`ORIGIN` for adapter-node), pool size. |
 | `JWT_SECRET`, `API_KEY`, `ANALYST_NAME` | Script access to thesis APIs. |
 | `CRON_SECRET` | Cron endpoints. |
 | `ANGEL_API_KEY`, `ANGEL_CLIENT_CODE`, `ANGEL_PIN`, `ANGEL_TOTP_SECRET` | Angel One prices. |
 | `OPEN_AI_KEY` (or `OPENAI_API_KEY`), `OPENAI_MODEL` | Master Tracker, concall analysis, announcement summaries. Live testing uses `gpt-5.6-luna` only. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Thesis AI reviewer. |
 | `AI_FEATURES` | `off` disables every AI call (`server/aiSwitch.ts`). |
-| `CONCALL_SERVICE_TOKEN`, `CONCALL_SERVICE_URL` | Document service auth; URL only for an external service. |
+| `CONCALL_SERVICE_TOKEN`, `CONCALL_INTERNAL_URL`, `CONCALL_SERVICE_URL` | Document service auth; internal container URL (production `http://concall:8000`); URL of an external HTTPS service (unused). |
 | `SCREENER_MCP_URL`, `SCREENER_MCP_TOKEN`, `SCREENER_MCP_COMMAND`, `SCREENER_MCP_ARGS` | Optional Screener MCP instead of the built-in scraper. |
 | `SCREENER_SESSION_ID` | Screener premium cookie for segment numbers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push. |
@@ -503,7 +505,7 @@ Internal: `POST /_internal/concall-research` (Python, Bearer `CONCALL_SERVICE_TO
 | `APP_BASE_URL` | Absolute links in alert emails. |
 | `MASTER_TRACKER_TEST_MODE`, `MASTER_TRACKER_LIVE_TEST_MODE` | Local test harness flags; keep off in deployment. |
 | `DISABLE_BACKGROUND_JOBS` | Turns off in-process schedulers (tests). |
-| `VERCEL`, `VERCEL_URL`, `VERCEL_GIT_COMMIT_SHA`, `VERCEL_AUTOMATION_BYPASS_SECRET` | Set by Vercel or used by deployed tests. |
+| `APP_COMMIT`, `LLM_LOG_DIR` | Set by the image: commit shown by `/api/health`, LLM call log folder. |
 
 Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.env` (git-ignored).
 
@@ -517,9 +519,9 @@ Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.en
 
 ### 10.3 Build and deploy
 
-- `npm run build` = `vite build` + `scripts/package-concall.mjs` (adds the Python function and its route to `.vercel/output`).
-- On Windows the Vercel adapter fails with EPERM on symlinks; verify production builds with `npm run build:linux` (Docker, `node:24-trixie-slim`, repo mounted read-only).
-- Deploy: pushing `master` to GitHub deploys production on Vercel project `thesis-track`. Never run `vercel --prod` from `web/`. Pushing, production migrations and production data writes need explicit user approval.
+- `npm run build` = `vite build` (adapter-node, output `web/build`); `npm start` runs it. Works on Windows too.
+- Images (built only on GitHub runners): `web/Dockerfile`, `services/concall/Dockerfile`, `deploy/cron/Dockerfile`, pushed to `ghcr.io/akumazen/thesistrack-{web,concall,cron}:<commit sha>`.
+- Deploy: pushing `master` runs `.github/workflows/deploy.yml`: CI, images, an approval click in the GitHub `production` environment, then `deploy/deploy.sh` on the VPS over SSH (pull, migrate, start, wait for `/api/health` to report the commit, roll back automatically otherwise). Full runbook, secrets and settings: `deploy/README.md`. Pushing to master needs explicit user approval.
 
 ### 10.4 Scripts (`web/scripts/`)
 
@@ -535,7 +537,7 @@ Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.en
 | `merge-valuation-data.mjs` | One-time copy of the old Valuation Dashboard database (historical). |
 | `configure-tracker-production.mjs` | Master Tracker production configuration. |
 | `dev-master-tracker.mjs` | Isolated mock preview on port 5180. |
-| `package-concall.mjs`, `build-linux.mjs` | Build steps (10.3). |
+| `migrate.mjs` | Migration runner (6.3). |
 
 ---
 
@@ -543,6 +545,7 @@ Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.en
 
 ### 11.1 Tests
 
+- CI: `.github/workflows/ci.yml` runs all of the below on every push and pull request (fresh Postgres service, `MIGRATE_ALLOW_EMPTY=1`).
 - Type check: `cd web && npm run check` (must be 0 errors).
 - Unit and integration: `npx vitest run <files>` (files run one at a time because DB-backed job tests share one database). DB tests need the local Docker Postgres and skip without it (`web/tests/dbReachable.ts`). For small changes run only the relevant test files.
 - E2E: Playwright, run one spec at a time (port 5179 and `web/test-results` collide): `npm run test:tracker`, `npx playwright test tests/e2e/mobile-overflow.spec.ts`, `compare.spec.ts`, `ingest-json.spec.ts`. Projects `desktop` (1440x1000) and `mobile` (Pixel 7).
@@ -556,7 +559,7 @@ Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.en
 3. Put database code in a `server/*Store.ts` and decisions in a pure module with tests.
 4. Check `web/src/lib/access.ts`: is the path admin-only, personal (read_only may write), or public? Add a prefix there and a test in `access.test.ts` if needed.
 5. Guest mode: if guests should read it, add it to the allowlist in `web/src/lib/guest.ts` (`guestMayCallApi`) and, if it is about one company, make sure `guestShowcaseTarget` covers it. Writes are always refused for guests.
-6. Long work: set `export const config = { maxDuration: N }` and keep each call under the limit by batching from the client.
+6. Long work: keep each call short (well under a few minutes) by batching from the client.
 
 ### 11.3 Recipe: add a table or column
 
@@ -604,4 +607,4 @@ Check `.claude/project-memory.md` and `git log` for anything newer.
 
 - On `master` (deployed): everything in this document except the items below. `feat/breadth-50dma` (DMA breadth, intraday price passes, lists merged into sections, calmer UI) is merged into master (`af42525`).
 - Only on `feat/guest-mode` (not pushed when last recorded): guest mode and showcase (migration `0037`, renamed from `0035`, already applied to production with a `'*'` row), background runs that survive navigation, and recent fixes.
-- Open items recorded in project memory: production browser verification of the HFCL document fix; retry or upload for failed document downloads; Telegram is configured only if its three env vars and the webhook exist; 13 active `mcap_universe` rows have no price source (deactivation not approved); weekend candles in some `company_growth_series_cache` rows (cleanup not approved); a leaked Vercel bypass secret should be rotated; the branch `feat/guidance-tables-import-redesign` is unmerged.
+- Open items recorded in project memory: production browser verification of the HFCL document fix; retry or upload for failed document downloads; Telegram is configured only if its three env vars and the webhook exist; 13 active `mcap_universe` rows have no price source (deactivation not approved); weekend candles in some `company_growth_series_cache` rows (cleanup not approved); the Vercel project is to be shut down once the VPS is verified (its leaked bypass secret then stops mattering); the branch `feat/guidance-tables-import-redesign` is unmerged.

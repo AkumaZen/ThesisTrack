@@ -1,5 +1,4 @@
 import { json, error } from '@sveltejs/kit';
-import type { Config } from '@sveltejs/adapter-vercel';
 import type { RequestHandler } from './$types';
 import { getCompanyData } from '$lib/valuation/server/companyCache';
 import { FINANCIALS_BATCH_SIZE } from '$lib/valuation/financialsLoad';
@@ -8,7 +7,6 @@ import { FINANCIALS_BATCH_SIZE } from '$lib/valuation/financialsLoad';
 // scraper keeps a polite gap between Screener requests). Resumable: a company whose stored record
 // already has the yearly statements is a cache hit and costs nothing, so a repeated run only
 // fetches what is still missing. Read-only accounts are refused by the access policy (a write).
-export const config: Config = { maxDuration: 120 };
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as { symbols?: unknown } | null;
