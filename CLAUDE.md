@@ -1,6 +1,7 @@
 Read `.claude/project-memory.md` at the start of meaningful work and after compaction.
 For how the whole system fits together (architecture, data model, every tool, APIs, jobs, recipes, invariants), read `docs/SYSTEM.md`.
 Read `PRODUCT.md` before product or workflow decisions, and `DESIGN.md` before changing the interface.
+Read `.claude/quality-standards.md` before calling a change done.
 When a document and the code disagree, the code wins: say so and correct the document.
 
 ## Working mode
@@ -27,6 +28,7 @@ Ask first:
 2. Plan: only after a yes to gate 1, write the detailed plan (journey, data flow, failure paths, acceptance
    criteria, with diagrams that clarify a decision). Ask for approval. Build nothing until then.
 
+Ideas and their status live in `.claude/feature-opportunities.md`; the user's answers go in `.claude/feature-decisions.md`.
 Approving an idea does not approve its plan, and approving a plan does not approve deployment.
 A second look at your own work is self-critique, never independent confirmation.
 

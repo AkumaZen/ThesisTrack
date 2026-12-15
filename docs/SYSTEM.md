@@ -103,6 +103,7 @@ Live code:
 | `research/` | Inputs and notes for the market cap universe and sector taxonomy (CSV, JSON, findings). |
 | `docs/` | This file, the user guide, Master Tracker notes and test reports. |
 | `.claude/project-memory.md` | Running status notes for agents (current work, open decisions). Read it before meaningful work. |
+| `.claude/quality-standards.md`, `.claude/feature-decisions.md`, `.claude/feature-opportunities.md` | What "done" means, the user's product decisions, and feature ideas with their status. |
 | `harness/skills/master-tracker-testing.md` | Saved procedure for Master Tracker browser tests. Read before that work. |
 
 Historical or stale, do not treat as current:
