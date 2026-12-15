@@ -153,6 +153,9 @@ Updated 2026-12-14. Single continuity record, kept by the main session. Historic
   No separate project map or strategy file: docs/SYSTEM.md and PRODUCT.md already cover them.
 - Phase 3 done: /feature-discovery and /feature-plan in .claude/skills. Plans go in docs/plans/. Diagrams use the
   `thesistrack` profile in ~/.diagram-design/profiles, selected by .diagram-design.
+  /feature-discovery was tried on ideas 1 and 2 by following its file: new project skills load only in a new session, so
+  calling either command by name is still untested. The proposal awaits the user's Gate 1 answer.
+- The live site has no company records, prices or scan results yet (15 Dec 2026); scanner and breadth are empty until loaded.
 - Next phases, each needs its own go-ahead: 4 /implement-approved and /visual-qa,
   5 /app-review (its documented skill file never reached git; no run is logged) and /release-review, 6 a trial.
 - The user's old master/executor agents in ~/.claude/agents contradict the one-agent rule; their choice to remove.
