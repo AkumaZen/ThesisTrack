@@ -1,4 +1,4 @@
-# Production stack on the VPS (/opt/thesistrack). Images are built by GitHub Actions and pulled
+# Production stack on the VPS (/home/deploy/projects/thesistrack). Images are built by GitHub Actions and pulled
 # from GHCR; nothing is built here. Use ./dc (same folder) instead of plain `docker compose`: it
 # passes .env (secrets, written by hand) and release.env (IMAGE_TAG, written by deploy.sh).
 #

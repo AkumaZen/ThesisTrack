@@ -4,7 +4,7 @@
 # Idempotent: safe to run again. It
 #   - installs Docker and the compose plugin (Ubuntu packages), curl and ufw
 #   - creates user `deploy` (groups sudo and docker, no password) with the GitHub Actions deploy key
-#   - creates /opt/thesistrack owned by deploy
+#   - creates /home/deploy/projects/thesistrack owned by deploy
 #   - firewall: allow only 22, 80 and 443 in
 #   - SSH: root may log in with a key only (no root password login)
 set -euo pipefail
@@ -34,8 +34,8 @@ echo "deploy has $(grep -c '^ssh-' /home/deploy/.ssh/authorized_keys) authorized
 chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 
-echo "== /opt/thesistrack"
-install -d -m 750 -o deploy -g deploy /opt/thesistrack /opt/thesistrack/caddy /opt/thesistrack/backup
+echo "== /home/deploy/projects/thesistrack"
+install -d -m 750 -o deploy -g deploy /home/deploy/projects /home/deploy/projects/thesistrack /home/deploy/projects/thesistrack/caddy /home/deploy/projects/thesistrack/backup
 
 echo "== firewall"
 ufw default deny incoming >/dev/null

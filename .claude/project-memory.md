@@ -11,7 +11,7 @@ significant changes. Historical references, loaded only as relevant: `harness/me
   APIs `web/src/routes/api/`; valuation logic `web/src/lib/valuation/`.
 - Postgres 16: thesis tables `public`, valuation tables `valuation`. Hosting (since 2026-12-14 branch
   claude/thesistracker-vps-migration-4d0555): Bluehost VPS 129.121.184.229 in Docker (web adapter-node,
-  concall, postgres, caddy, cron), /opt/thesistrack, user deploy. Push to master = CI, GHCR images by SHA,
+  concall, postgres, caddy, cron), /home/deploy/projects/thesistrack, user deploy. Push to master = CI, GHCR images by SHA,
   approval in GitHub env `production`, deploy/deploy.sh (migrate, health, auto rollback). Runbook
   deploy/README.md. Neon and Vercel to be shut down after VPS verification. Auth `tt_session`, roles
   admin/read_write/read_only.
@@ -141,3 +141,6 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Not done: rollback drill with a healthy previous release, Neon import (quota exceeded; it replaces VPS data, so it
   needs explicit approval), Phase C (audit log, retention), epoch-ms columns to timestamptz, Web Push (VAPID_SUBJECT),
   backups, shutdown of Vercel, Neon and cron-job.org, GitHub variable APP_URL.
+- Server folder: every project lives in /home/deploy/projects/<name> (user's rule, 15 Dec 2026; not /opt). Root has the
+  shortcut ~/projects. /opt/thesistrack is a temporary link for the deploy.yml still on master; remove it after the
+  first deploy that uses the new path.

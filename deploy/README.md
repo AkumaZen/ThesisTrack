@@ -20,7 +20,7 @@ Internet :80 ──> caddy ──> web:3000 (SvelteKit, adapter-node) ──> po
 | `scripts/server-setup.sh` | One-time server setup (root). |
 | `scripts/restore-from-neon.sh` | One-time data move from Neon. |
 
-On the server everything lives in `/opt/thesistrack` (owner `deploy`): the files above, `.env`
+On the server everything lives in `/home/deploy/projects/thesistrack` (owner `deploy`): the files above, `.env`
 (secrets, written by hand, chmod 600), `release.env` (current image tag, written by `deploy.sh`)
 and `backup/` (dump and row-count reports from the data move).
 
@@ -58,7 +58,7 @@ connections, queries over 1 s logged, `pg_stat_statements` on).
    `ssh-keygen -t ed25519 -N "" -C github-actions-deploy@thesistrack -f ~/.ssh/thesistrack_gha_deploy`
 2. Server setup (already run once without the key; run again to add it):
    `ssh vps "DEPLOY_PUBKEY='$(cat ~/.ssh/thesistrack_gha_deploy.pub)' bash -s" < deploy/scripts/server-setup.sh`
-3. Write `/opt/thesistrack/.env` on the server (as deploy, chmod 600). Names are in
+3. Write `/home/deploy/projects/thesistrack/.env` on the server (as deploy, chmod 600). Names are in
    "Environment" below.
 4. GitHub: secrets and the `production` environment (below).
 5. First start without data: Actions > Deploy > Run workflow on `master`, tick
@@ -66,7 +66,7 @@ connections, queries over 1 s logged, `pg_stat_statements` on).
    `./dc run --rm migrate node scripts/create-admin.mjs you@example.com Your.Name`
    (prints a temporary password once; you choose your own at first sign-in).
 
-## Environment (`/opt/thesistrack/.env`)
+## Environment (`/home/deploy/projects/thesistrack/.env`)
 
 Compose builds `DATABASE_URL` itself; do not put it in `.env`.
 
@@ -106,8 +106,8 @@ keep the fresh data only if it matters):
 1. Stop the app (`./dc stop web concall cron`) and empty the database
    (`./dc exec postgres psql -U thesis -d thesis -c 'drop schema valuation cascade; drop schema public cascade; create schema public;'`).
 2. On the server as deploy: put Neon's direct connection string (not `-pooler`) in
-   `/opt/thesistrack/neon.url`, `chmod 600`.
-3. `cd /opt/thesistrack && ./scripts/restore-from-neon.sh 0037 <commit sha>`
+   `/home/deploy/projects/thesistrack/neon.url`, `chmod 600`.
+3. `cd /home/deploy/projects/thesistrack && ./scripts/restore-from-neon.sh 0037 <commit sha>`
    It refuses a database that already has tables, dumps `public` and `valuation` from Neon
    (read-only), restores, prints exact row counts for every table on both sides
    (`backup/counts-compare.txt`) and records migrations through `0037` as applied.
@@ -138,7 +138,7 @@ Switch on, only after all of these:
 3. `nslookup thesistrack.unwavering.in 8.8.8.8` returns `129.121.184.229`.
 4. Port 443 (TCP and UDP) is open in the Bluehost firewall, if it has one.
 
-Then on the server, as deploy, in `/opt/thesistrack`:
+Then on the server, as deploy, in `/home/deploy/projects/thesistrack`:
 
 ```
 # add these three lines to .env (replace the old APP_ORIGIN and APP_BASE_URL lines)

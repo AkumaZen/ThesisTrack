@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-time data move: Neon -> the VPS Postgres. Run on the VPS as deploy, from /opt/thesistrack:
+# One-time data move: Neon -> the VPS Postgres. Run on the VPS as deploy, from /home/deploy/projects/thesistrack:
 #   ./scripts/restore-from-neon.sh <baseline> <image-sha>
 #     <baseline>   last migration number the Neon database already has, e.g. 0037
 #     <image-sha>  a commit whose web image is in GHCR (to record the baseline with migrate.mjs)
 # Before running, put Neon's DIRECT connection string (not the -pooler host) in
-# /opt/thesistrack/neon.url (chmod 600). This script never prints it. Delete the file afterwards.
+# /home/deploy/projects/thesistrack/neon.url (chmod 600). This script never prints it. Delete the file afterwards.
 #
 # Read-only on Neon. On the VPS it refuses to touch a database that already has tables, so it can
 # never overwrite production data. It dumps the public and valuation schemas, restores them,

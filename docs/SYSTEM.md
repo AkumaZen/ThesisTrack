@@ -47,7 +47,7 @@ The user guide for end users is `docs/user-guide.md`.
 Browser (Svelte 5 SPA, CSR only)
    |  session cookie tt_session / guest cookie tt_guest
    v
-VPS 129.121.184.229 (Ubuntu, Docker, /opt/thesistrack, deploy/docker-compose.prod.yml)
+VPS 129.121.184.229 (Ubuntu, Docker, /home/deploy/projects/thesistrack, deploy/docker-compose.prod.yml)
   caddy :80 (blocks /api/cron/* from outside)
    v
   web: SvelteKit app (web/, adapter-node)              concall: Python service (services/concall)

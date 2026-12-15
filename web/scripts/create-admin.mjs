@@ -1,6 +1,6 @@
 // Creates the first admin account, or makes an existing account an admin again with a new
 // temporary password. The person must choose their own password at first sign-in.
-// On the server (as deploy, in /opt/thesistrack):
+// On the server (as deploy, in /home/deploy/projects/thesistrack):
 //   ./dc run --rm migrate node scripts/create-admin.mjs you@example.com Your.Name
 // The temporary password is printed once, to your terminal only. Same hashing as
 // src/lib/server/password.ts (PBKDF2-SHA256, 260,000 iterations, "salthex$digesthex").

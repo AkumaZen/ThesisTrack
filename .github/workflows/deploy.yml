@@ -91,11 +91,11 @@ jobs:
           printf 'Host vps\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "${{ secrets.VPS_HOST }}" > ~/.ssh/config
       - name: Copy deploy files
         run: |
-          scp -q deploy/docker-compose.prod.yml deploy/docker-compose.drill.yml deploy/deploy.sh deploy/dc vps:/opt/thesistrack/
-          scp -q deploy/caddy/Caddyfile vps:/opt/thesistrack/caddy/Caddyfile
-          ssh vps 'mkdir -p /opt/thesistrack/scripts'
-          scp -q deploy/scripts/restore-from-neon.sh vps:/opt/thesistrack/scripts/
-          ssh vps 'chmod 750 /opt/thesistrack/deploy.sh /opt/thesistrack/dc /opt/thesistrack/scripts/restore-from-neon.sh'
+          scp -q deploy/docker-compose.prod.yml deploy/docker-compose.drill.yml deploy/deploy.sh deploy/dc vps:/home/deploy/projects/thesistrack/
+          scp -q deploy/caddy/Caddyfile vps:/home/deploy/projects/thesistrack/caddy/Caddyfile
+          ssh vps 'mkdir -p /home/deploy/projects/thesistrack/scripts'
+          scp -q deploy/scripts/restore-from-neon.sh vps:/home/deploy/projects/thesistrack/scripts/
+          ssh vps 'chmod 750 /home/deploy/projects/thesistrack/deploy.sh /home/deploy/projects/thesistrack/dc /home/deploy/projects/thesistrack/scripts/restore-from-neon.sh'
       - name: Deploy ${{ github.sha }}
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -104,7 +104,7 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" >/dev/null
           set +e
-          ssh vps "/opt/thesistrack/deploy.sh ${{ github.sha }} $DRILL $ALLOW_EMPTY"
+          ssh vps "/home/deploy/projects/thesistrack/deploy.sh ${{ github.sha }} $DRILL $ALLOW_EMPTY"
           status=$?
           ssh vps 'docker logout ghcr.io' >/dev/null
           if [ -n "$DRILL" ]; then

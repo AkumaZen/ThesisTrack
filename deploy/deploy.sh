@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # deploy.sh <commit-sha> [--drill] [--allow-empty]
-# Runs on the VPS as user deploy, from /opt/thesistrack (GitHub Actions copies it here and calls it
+# Runs on the VPS as user deploy, from /home/deploy/projects/thesistrack (GitHub Actions copies it here and calls it
 # after logging in to GHCR). Steps: pull the commit's images, start Postgres, apply migrations,
 # start the new version, then wait for /api/health to report that commit. If it never does, put
 # the previous version back and fail. --drill makes the new web container fail on purpose to
@@ -24,7 +24,7 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/api/health}"
 HEALTH_TRIES="${HEALTH_TRIES:-40}"   # x 3 s = 2 minutes
 PREV="$(sed -n 's/^IMAGE_TAG=//p' release.env 2>/dev/null || true)"
 
-[[ -f .env ]] || { echo "Missing /opt/thesistrack/.env (see deploy/README.md)."; exit 1; }
+[[ -f .env ]] || { echo "Missing /home/deploy/projects/thesistrack/.env (see deploy/README.md)."; exit 1; }
 
 compose() { docker compose --env-file .env --env-file release.env -f docker-compose.prod.yml "$@"; }
 set_release() { printf 'IMAGE_TAG=%s\n' "$1" > release.env; }
