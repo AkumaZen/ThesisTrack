@@ -158,8 +158,10 @@ export function lockedFeatureForPath(pathname: string): LockedFeature | undefine
 	return LOCKED_FEATURES.find((f) => f.pages.some((p) => startsWithPath(pathname, p)));
 }
 
-/** Exact pages: a prefix here would also open /valuation/lists and friends. */
-const GUEST_EXACT_PAGES = ['/', '/valuation'];
+/** Exact pages: a prefix here would also open /valuation/lists and friends. /login must be here: the
+ *  client router applies this list too, and without it every Sign in link leads back to the
+ *  members-only note. */
+const GUEST_EXACT_PAGES = ['/', '/valuation', '/login'];
 
 const GUEST_PAGE_PREFIXES = [
 	'/company',

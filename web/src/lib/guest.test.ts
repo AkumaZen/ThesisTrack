@@ -14,6 +14,7 @@ import {
 	lockedFeatureByKey,
 	lockedFeatureForPath
 } from './guest';
+import { decideAccess } from './access';
 
 describe('guest identity', () => {
 	it('is a stand-in user that matches no real account', () => {
@@ -121,6 +122,18 @@ describe('guestPageRedirect', () => {
 		expect(guestPageRedirect('/admin/users', '?tab=1')).toBe(
 			'/guest/members-only?next=%2Fadmin%2Fusers%3Ftab%3D1'
 		);
+	});
+});
+
+describe('a guest can always sign in', () => {
+	it('never turns a sign-in link away, on the server or in the client router', () => {
+		for (const from of ['/', '/valuation/lists', '/admin/users', '/guest/members-only?next=%2Flogin%3Fnext%3D%252F', null]) {
+			const link = new URL(guestSignInHref(from), 'https://app.example');
+			expect(link.pathname).toBe('/login');
+			expect(guestPageRedirect(link.pathname, link.search), String(from)).toBeNull();
+			expect(decideAccess({ pathname: link.pathname, method: 'GET', user: GUEST_USER })).toBe('allow');
+		}
+		expect(guestPageRedirect('/login/other')).not.toBeNull();
 	});
 });
 

@@ -14,6 +14,8 @@
 
 	let { children, data } = $props();
 	const guest = $derived(isGuest(data.user));
+	// A guest who is signing in gets the plain sign-in page, not the guest menu and banner around it.
+	const signingIn = $derived(guest && page.url.pathname === '/login');
 
 	// The thesis pages read the signed-in person from this shared store.
 	$effect.pre(() => session.set(data.user));
@@ -48,7 +50,7 @@
 	<link rel="icon" href="/favicon.ico" sizes="any" />
 </svelte:head>
 
-{#if data.user && !data.user.mustChangePassword}
+{#if data.user && !data.user.mustChangePassword && !signingIn}
 	<AppHeader user={data.user} />
 	{#if guest}
 		<div class="guest-banner" role="status" data-testid="guest-banner">
