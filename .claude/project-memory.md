@@ -143,6 +143,8 @@ Updated 2026-12-14. Single continuity record, kept by the main session. Historic
   backups, shutdown of Vercel, Neon and cron-job.org, GitHub variable APP_URL.
 - Server folder: every project lives in /home/deploy/projects/<name> (user's rule, 15 Dec 2026; not /opt). Root has the
   shortcut ~/projects. The old /opt/thesistrack link is removed.
+- Open: the live `showcase_symbols` is empty (checked 15 Dec 2026), so guests see no companies even after data is added.
+  The user's 25 Oct choice was the `'*'` row (all companies). Adding it is a production write and needs a yes.
 - Guest sign-in fix (2d96f91) is live and checked: /login is open to guests, all three Sign in links open the form.
 
 ## Operating plan for Claude (user's document, Phases 1 and 2 approved 15 Dec 2026)
