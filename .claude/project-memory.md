@@ -147,11 +147,13 @@ Updated 2026-12-14. Single continuity record, kept by the main session. Historic
   The user's 25 Oct choice was the `'*'` row (all companies). Adding it is a production write and needs a yes.
 - Guest sign-in fix (2d96f91) is live and checked: /login is open to guests, all three Sign in links open the form.
 
-## Operating plan for Claude (user's document, Phases 1 and 2 approved 15 Dec 2026)
+## Operating plan for Claude (user's document, Phases 1 to 3 approved 15 Dec 2026)
 - Phase 1 done: rules and two gates in CLAUDE.md, PRODUCT.md and DESIGN.md corrected, project skills allowed in git.
 - Phase 2 done: .claude/quality-standards.md, feature-decisions.md, feature-opportunities.md (3 unresearched ideas).
   No separate project map or strategy file: docs/SYSTEM.md and PRODUCT.md already cover them.
-- Next phases, each needs its own go-ahead: 3 /feature-discovery and /feature-plan, 4 /implement-approved and /visual-qa,
+- Phase 3 done: /feature-discovery and /feature-plan in .claude/skills. Plans go in docs/plans/. Diagrams use the
+  `thesistrack` profile in ~/.diagram-design/profiles, selected by .diagram-design.
+- Next phases, each needs its own go-ahead: 4 /implement-approved and /visual-qa,
   5 /app-review (its documented skill file never reached git; no run is logged) and /release-review, 6 a trial.
 - The user's old master/executor agents in ~/.claude/agents contradict the one-agent rule; their choice to remove.
 - The main folder (D:/My Projects/notes-archive/tracker) has uncommitted CLAUDE.md and .gitignore edits. The SSH rules
