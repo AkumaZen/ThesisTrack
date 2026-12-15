@@ -13,6 +13,7 @@ import type { Stage, StructuralResult } from '../stageScan';
 import { getStageScanResult } from './stageScanEngine';
 import { readFundamentalMetrics } from './fundamentalStore';
 import { readLongRange } from './longRangeStore';
+import { readMarketCaps } from './mcapUniverseStore';
 import { currentHigh5y } from '../longRange';
 
 /** Latest-quarter growth for every company whose Screener results are stored. Reads only the
@@ -43,7 +44,7 @@ export async function readQuarterlyGrowth(symbols?: string[]): Promise<Map<strin
 export async function presetMatchesFor(symbols: string[]): Promise<Record<string, PresetId[]>> {
 	const wanted = [...new Set(symbols.map((s) => s.toUpperCase()))];
 	if (wanted.length === 0) return {};
-	const [rows, growth, fundamentals, longRange] = await Promise.all([
+	const [rows, growth, fundamentals, longRange, mcaps] = await Promise.all([
 		db
 			.select({ symbol: stageScanCache.symbol, structural: stageScanCache.structural })
 			.from(stageScanCache)
@@ -51,7 +52,8 @@ export async function presetMatchesFor(symbols: string[]): Promise<Record<string
 		readQuarterlyGrowth(wanted),
 		// Stored statements and 5-year highs feed the fundamental and 5-year-high presets; absent ones just cannot match.
 		readFundamentalMetrics(wanted).catch(() => new Map()),
-		readLongRange().catch(() => new Map())
+		readLongRange().catch(() => new Map()),
+		readMarketCaps(wanted).catch(() => new Map<string, number>())
 	]);
 	const out: Record<string, PresetId[]> = {};
 	for (const r of rows) {
@@ -62,6 +64,7 @@ export async function presetMatchesFor(symbols: string[]): Promise<Record<string
 			metrics: s.presets,
 			growth: growth.get(r.symbol) ?? null,
 			fundamentals: fundamentals.get(r.symbol) ?? null,
+			mcapCr: mcaps.get(r.symbol) ?? null,
 			high5y: longRange.has(r.symbol) ? currentHigh5y(longRange.get(r.symbol)!.high5y, s.presets?.high52) : null
 		});
 	}
@@ -80,6 +83,7 @@ export async function scanMatchFor(symbol: string): Promise<PresetId[] | null> {
 		stage: result.stage,
 		metrics: result.presets,
 		growth: (await readQuarterlyGrowth([key])).get(key) ?? null,
-		fundamentals: (await readFundamentalMetrics([key]).catch(() => new Map())).get(key) ?? null
+		fundamentals: (await readFundamentalMetrics([key]).catch(() => new Map())).get(key) ?? null,
+		mcapCr: (await readMarketCaps([key]).catch(() => new Map<string, number>())).get(key) ?? null
 	});
 }

@@ -4,6 +4,7 @@
 	// The preset scans a stock passes now ("Scan Match"). Compact tags; each carries its rule as a tooltip.
 	// Tone carries meaning: Stage 2 passes read good, new highs read info, indicator and fundamental signals stay plain.
 	const TONE: Partial<Record<PresetId, string>> = {
+		focus: 'tag-info',
 		stage2: 'tag-good',
 		'growth-stage2': 'tag-good',
 		'fresh-breakout': 'tag-good',

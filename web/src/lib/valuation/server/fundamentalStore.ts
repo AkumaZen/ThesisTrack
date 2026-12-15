@@ -3,6 +3,7 @@ import { db } from '$lib/server/db';
 import { companyCache } from '$lib/server/db/valuationSchema';
 import {
 	computeFundamentalMetrics,
+	statementsDue,
 	type AnnualRow,
 	type FundamentalMetrics,
 	type ResultQuarter
@@ -60,16 +61,20 @@ export async function readFundamentalMetrics(symbols?: string[]): Promise<Map<st
 	return out;
 }
 
-/** Scanner universe tickers whose stored Screener record lacks the yearly statements (or is absent):
- *  what "Load missing financials" fetches. Newest-first order is not needed; the list is stable. */
+/** Scanner universe tickers whose stored Screener record lacks the yearly statements, is absent, or is old
+ *  enough that a newer year should be published (see statementsDue): what "Load missing financials" fetches. Newest-first order is not needed; the list is stable. */
 export async function symbolsMissingFinancials(): Promise<string[]> {
 	const [universe, have] = await Promise.all([
 		getStageScanUniverse(),
 		db
-			.select({ symbol: companyCache.symbol })
+			.select({
+				symbol: companyCache.symbol,
+				fetchedAt: companyCache.fetchedAt,
+				yearLabel: sql<string | null>`${companyCache.data}->'annual'->-1->>'label'`
+			})
 			.from(companyCache)
 			.where(sql`jsonb_exists(${companyCache.data}, 'annual') and ${companyCache.symbol} not like 'STMT:%'`)
 	]);
-	const done = new Set(have.map((r) => r.symbol));
+	const done = new Set(have.filter((r) => !statementsDue(r.yearLabel, Number(r.fetchedAt))).map((r) => r.symbol));
 	return universe.filter((s) => !done.has(s));
 }

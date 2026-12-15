@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql, and } from 'drizzle-orm';
 import { buildBreadthUniverse, type UniverseScrip } from '../breadthDma';
 import { SCANNER_MAX_MCAP_CR } from '../mcapUniverse.js';
 import { db } from '$lib/server/db';
@@ -39,6 +39,16 @@ export async function listActiveUniverse(): Promise<UniverseCompany[]> {
 		asOf: r.asOf,
 		noPriceSource: r.status === 'No price source'
 	}));
+}
+
+/** Average market cap (Rs crore) of these tickers, for those in the scanner band. */
+export async function readMarketCaps(symbols: string[]): Promise<Map<string, number>> {
+	if (symbols.length === 0) return new Map();
+	const rows = await db
+		.select({ symbol: mcapUniverse.symbol, marketCapCr: mcapUniverse.marketCapCr })
+		.from(mcapUniverse)
+		.where(and(eq(mcapUniverse.active, true), inScannerBand, inArray(mcapUniverse.symbol, symbols)));
+	return new Map(rows.map((r) => [r.symbol as string, Number(r.marketCapCr)]));
 }
 
 /** Tickers of the active scanner band companies Angel One can price. */

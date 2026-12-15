@@ -1,6 +1,6 @@
 # Plan: Focus scan (ideas 1 and 2)
 
-Written Tue, 15 Dec 2026. Status: waiting for Gate 2. Nothing here is built.
+Written Tue, 15 Dec 2026. Status: approved at Gate 2 on 15 Dec 2026.
 
 Gate 1 proposed combining several presets and a market cap range. The thresholds chosen since then make a smaller design
 possible: **one new preset, "Focus scan", that holds the whole rule.** Gate 2 is asked for this smaller version.

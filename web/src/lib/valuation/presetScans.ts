@@ -24,10 +24,19 @@ import {
 	type FundamentalMetrics,
 	type FundamentalPresetId
 } from './fundamentals';
+import {
+	FOCUS_OPM_PCT,
+	FOCUS_PROFIT_CAGR_PCT,
+	FOCUS_SALES_CAGR_PCT,
+	focusDetail,
+	focusVerdict,
+	isStage2
+} from './focusScan';
 
 export { growthPct, monthIndex, type QuarterRow };
 
 export type PresetId =
+	| 'focus'
 	| 'stage2'
 	| 'near-high'
 	| 'volume-surge'
@@ -182,7 +191,7 @@ export function quarterlyGrowth(quarters: QuarterRow[] | null | undefined): Quar
 
 // ---- Presets ----
 
-export type PresetGroup = 'price' | 'technical' | 'fundamental';
+export type PresetGroup = 'focus' | 'price' | 'technical' | 'fundamental';
 
 export interface PresetDef {
 	id: PresetId;
@@ -192,12 +201,19 @@ export interface PresetDef {
 }
 
 export const PRESET_GROUPS: { key: PresetGroup; label: string }[] = [
+	{ key: 'focus', label: 'Our focus' },
 	{ key: 'price', label: 'Price and volume' },
 	{ key: 'technical', label: 'Technical' },
 	{ key: 'fundamental', label: 'Fundamental' }
 ];
 
 export const PRESETS: PresetDef[] = [
+	{
+		id: 'focus',
+		group: 'focus',
+		label: 'Focus scan',
+		description: `Rs 1,000 to 20,000 crore, sales up more than ${FOCUS_SALES_CAGR_PCT}% and profit more than ${FOCUS_PROFIT_CAGR_PCT}% a year over 3 years, operating margin ${FOCUS_OPM_PCT}% or more, in Stage 2 and ahead of the Nifty 500 over 6 months. Banks, lenders, insurers and brokers are left out.`
+	},
 	{ id: 'stage2', group: 'price', label: 'Stage 2', description: 'Weinstein Stage 2: advancing, or a confirmed breakout.' },
 	{
 		id: 'near-high',
@@ -321,6 +337,8 @@ export interface PresetInput {
 	/** Highest high of the last five years (long history, stored separately); null when not loaded. */
 	high5y?: number | null;
 	fundamentals?: FundamentalMetrics | null;
+	/** Six-month average market cap, Rs crore; null when not on the market cap list. Only the Focus scan uses it. */
+	mcapCr?: number | null;
 }
 
 export type RsBasis = 'nifty500' | 'universe';
@@ -329,11 +347,11 @@ export function rsBasis(m: PresetMetrics | null | undefined): RsBasis {
 	return m && m.bench3m != null && m.bench6m != null ? 'nifty500' : 'universe';
 }
 
-const isStage2 = (s: Stage | null) => s === 'Stage 2 Advancing' || s === 'Confirmed Stage 2 Breakout';
-
 export function passesPreset(id: PresetId, input: PresetInput): boolean {
 	const m = input.metrics;
 	switch (id) {
+		case 'focus':
+			return focusVerdict(input).result === 'passes';
 		case 'stage2':
 			return isStage2(input.stage);
 		case 'near-high': {
@@ -438,6 +456,8 @@ const signedNum = (n: number, d = 1) => `${n > 0 ? '+' : ''}${num(n, d)}`;
 export function presetDetail(id: PresetId, input: PresetInput): string {
 	const m = input.metrics;
 	switch (id) {
+		case 'focus':
+			return focusDetail(input);
 		case 'stage2':
 			return input.stage ?? '';
 		case 'near-high':

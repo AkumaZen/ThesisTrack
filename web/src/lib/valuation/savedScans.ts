@@ -109,6 +109,7 @@ export function evaluateScan(config: SavedScanConfig, entries: ScanEntry[], inpu
 				metrics: x.r.presets,
 				growth: inputs.growth[x.symbol] ?? null,
 				fundamentals: inputs.fundamentals[x.symbol] ?? null,
+				mcapCr: x.mcapCr,
 				high5y: x.symbol in inputs.high5y ? currentHigh5y(inputs.high5y[x.symbol], x.r.presets?.high52) : null,
 				universeRank: a != null && b != null ? { r3m: a, r6m: b } : null
 			};

@@ -9,6 +9,7 @@ import {
 	parseScanConfig,
 	type ScanInputs
 } from './savedScans';
+import { computeFundamentalMetrics } from './fundamentals';
 import type { ScanEntry } from './scannerFilters';
 import type { StageScanResult } from './stageScan';
 
@@ -81,6 +82,27 @@ describe('evaluateScan', () => {
 		const e = [entry('AAA', 'Stage 2 Advancing', {}, 100, 100), entry('BBB', 'Stage 2 Advancing', {}, 100, 100)];
 		const inputs: ScanInputs = { growth: {}, fundamentals: {}, high5y: { AAA: 101 } };
 		expect(evaluateScan({ ...DEFAULT_SCAN_CONFIG, preset: 'five-year-high' }, e, inputs)).toEqual(['AAA']);
+	});
+});
+
+describe('the Focus scan as a saved scan', () => {
+	it('is a valid saved preset and uses the market cap of each entry', () => {
+		const config = { ...DEFAULT_SCAN_CONFIG, preset: 'focus' as const };
+		expect(parseScanConfig(config)).toEqual(config);
+		expect(describeScanConfig(config)).toEqual(['Focus scan']);
+		const y = new Date().getFullYear() - 1;
+		const fundamentals = computeFundamentalMetrics({
+			industry: 'Auto Components',
+			annual: [100, 150, 200, 300].map((v, i) => ({ label: `Dec ${y - 3 + i}`, sales: v, netProfit: v, opmPct: 20, equity: null, borrowings: null, fixedAssets: null, cwip: null, roce: null }))
+		})!;
+		const ahead = (symbol: string, mcapCr: number | null) => {
+			const e = entry(symbol, 'Stage 2 Advancing', { mcapCr });
+			Object.assign(e.r.presets!, { ret6m: 20, bench6m: 5 });
+			return e;
+		};
+		const entries = [ahead('IN', 3000), ahead('SMALL', 900), ahead('UNLISTED', null), ahead('NODATA', 3000)];
+		const inputs: ScanInputs = { growth: {}, high5y: {}, fundamentals: { IN: fundamentals, SMALL: fundamentals, UNLISTED: fundamentals } };
+		expect(evaluateScan(config, entries, inputs)).toEqual(['IN']);
 	});
 });
 
