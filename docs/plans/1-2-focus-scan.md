@@ -198,6 +198,8 @@ about 62. The stricter bar gives a short list, and leaves out steady compounders
   the app could not read, so the older growth presets missed them too. Two of the 22 sampled companies were affected. The
   user approved the fix on 15 Dec 2026, knowing those presets will match more companies: the app now reads Screener's plain
   page for them. The mark itself is still refused, because group tables often mix both kinds of year.
+- **Some companies stopped publishing group accounts.** Cera's stop at Mar 2025 while its stand-alone page has Mar 2026.
+  With the user's approval (15 Dec 2026) the app switches to stand-alone figures when they have a newer year.
 - **Screener and StockScans differ on profit growth.** Krishna Defence is 102% on Screener and 71% on StockScans. Deep
   Industries is 16% and 23%, so it passes on one and fails on the other. The app uses Screener.
 - **Checked with made-up prices.** Statements were real. Momentum on real prices was not checked, because there is no price

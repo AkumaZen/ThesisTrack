@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
-import type { AnnualRow } from '../fundamentals';
-import { isStandaloneMarked } from '../quarters';
+import { STATEMENTS_DUE_MONTHS, type AnnualRow } from '../fundamentals';
+import { isStandaloneMarked, monthIndex } from '../quarters';
 
 const USER_AGENT =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -179,6 +179,24 @@ const yearLabels = ($: cheerio.CheerioAPI) => extractYearLabels($, 'profit-loss'
 export function showsStandaloneYears($: cheerio.CheerioAPI): boolean {
 	const newest = yearLabels($).at(-1);
 	return newest != null && isStandaloneMarked(newest);
+}
+
+const newestYear = ($: cheerio.CheerioAPI) => monthIndex(yearLabels($).at(-1) ?? '');
+
+/** Whether the group page alone cannot be trusted to be current, so the plain page is worth a request: it has
+ *  no years, only stand-alone years, or its newest year is overdue. Some companies stop publishing group
+ *  accounts, which leaves that page frozen (CERA at Mar 2025, SIMPLEXCAS at Mar 2021). */
+export function needsPlainPage($group: cheerio.CheerioAPI, now: Date = new Date()): boolean {
+	if (yearLabels($group).length === 0 || showsStandaloneYears($group)) return true;
+	const newest = newestYear($group);
+	return newest != null && now.getFullYear() * 12 + now.getMonth() - newest > STATEMENTS_DUE_MONTHS;
+}
+
+/** Whether to read everything from the plain page instead. Group figures win unless the plain page is newer. */
+export function preferPlainPage($group: cheerio.CheerioAPI, $plain: cheerio.CheerioAPI): boolean {
+	if (yearLabels($plain).length === 0) return false;
+	if (yearLabels($group).length === 0 || showsStandaloneYears($group)) return true;
+	return (newestYear($plain) ?? 0) > (newestYear($group) ?? 0);
 }
 
 function extractBalanceSheet($: cheerio.CheerioAPI): CompanyFinancials['balanceSheet'] {
@@ -363,12 +381,6 @@ function buildYears($: cheerio.CheerioAPI): CompanyFinancials['years'] {
 }
 
 /** Pulls the trailing 4-digit year out of a Screener column label like "Mar 2021" or "TTM". */
-function latestYearNumber(years: CompanyFinancials['years']): number | null {
-	if (years.length === 0) return null;
-	const match = years[years.length - 1].label.match(/(\d{4})/);
-	return match ? Number(match[1]) : null;
-}
-
 async function scrapeOnce(symbol: string): Promise<CompanyFinancials> {
 	const upper = symbol.toUpperCase();
 	const consolidatedUrl = `https://www.screener.in/company/${encodeURIComponent(upper)}/consolidated/`;
@@ -378,44 +390,14 @@ async function scrapeOnce(symbol: string): Promise<CompanyFinancials> {
 	let basis = detectBasis($);
 	let years = buildYears($);
 
-	// Some companies (no subsidiaries) have a genuinely empty /consolidated/ P&L table
-	// rather than a silent fallback to standalone content — fetch the plain page instead.
-	//
-	// Separately, some companies HAD consolidated reporting once (a real, non-empty table)
-	// but stopped — e.g. a subsidiary was divested/deconsolidated — leaving /consolidated/
-	// permanently stuck on old data while standalone keeps getting updated every year
-	// (confirmed against SIMPLEXCAS: consolidated frozen at Mar 2021, standalone current
-	// through Mar 2026). A >2-year gap between consolidated's latest year and today's
-	// calendar year is not normal reporting lag — it's a strong signal consolidated has
-	// gone stale, so re-check standalone and prefer whichever is actually more current.
-	const consolidatedLatestYear = latestYearNumber(years);
-	const consolidatedIsStale =
-		consolidatedLatestYear != null && new Date().getFullYear() - consolidatedLatestYear > 2;
-
-	// The group page can also hold nothing but stand-alone years (marked "(S)").
-	const onlyStandalone = showsStandaloneYears($);
-
-	if (years.length === 0 || consolidatedIsStale || onlyStandalone) {
-		const standaloneUrl = `https://www.screener.in/company/${encodeURIComponent(upper)}/`;
-		const standaloneHtml = await politeFetch(standaloneUrl);
-		const $standalone = cheerio.load(standaloneHtml);
-		const standaloneYears = buildYears($standalone);
-		const standaloneLatestYear = latestYearNumber(standaloneYears);
-
-		const standaloneIsFresherOrOnlyOption =
-			years.length === 0 ||
-			onlyStandalone ||
-			(standaloneLatestYear != null &&
-				(consolidatedLatestYear == null || standaloneLatestYear > consolidatedLatestYear));
-
-		if (standaloneIsFresherOrOnlyOption && standaloneYears.length > 0) {
-			// Re-source everything downstream (ratios, pros/cons, shareholding, quarters, ...)
-			// from the same standalone page too, not just the P&L years — mixing a stale
-			// consolidated basis with fresh standalone years would be its own inconsistency.
-			const hadGroupYears = yearLabels($).some((l) => !isStandaloneMarked(l));
-			$ = $standalone;
-			years = standaloneYears;
-			basis = hadGroupYears ? 'standalone' : 'standalone_only';
+	if (needsPlainPage($)) {
+		const $plain = cheerio.load(await politeFetch(`https://www.screener.in/company/${encodeURIComponent(upper)}/`));
+		if (preferPlainPage($, $plain)) {
+			// Everything below (ratios, shareholding, quarters, ...) comes from the same page as the years:
+			// mixing the two would compare group figures with stand-alone ones.
+			basis = yearLabels($).some((l) => !isStandaloneMarked(l)) ? 'standalone' : 'standalone_only';
+			$ = $plain;
+			years = buildYears($);
 		}
 	}
 

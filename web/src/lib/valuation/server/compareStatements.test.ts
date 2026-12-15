@@ -41,10 +41,15 @@ beforeEach(() => {
 		run();
 		return 0;
 	});
+	// The fixtures end in Mar 2026, which is overdue from July 2027 on.
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15) });
 	write.mockClear();
 	cached.rows = [];
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
 
 describe('comparison standalone fallback', () => {
 	it.each(['ELLEN', 'STALLION'])('loads %s standalone data when consolidated has placeholder rows', async (symbol) => {
@@ -77,6 +82,14 @@ describe('comparison standalone fallback', () => {
 		const marked = page(true, true).replace(/(Mar 202\d)</g, '$1\n (S)<');
 		vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.includes('/consolidated/') ? marked : page(true))));
 		const data = await getCompareStatements('UJJIVANSFB', { refresh: true });
+		expect(data.basis).toBe('standalone_only');
+		expect(data.sections.find((s) => s.id === 'pl')?.labels).toEqual(['Mar 2025', 'Mar 2026']);
+	});
+
+	it('reads the plain page when group accounts stopped and it has a newer year', async () => {
+		const old = page(true, true).replace('Mar 2025', 'Mar 2024').replace('Mar 2026', 'Mar 2025');
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.includes('/consolidated/') ? old : page(true))));
+		const data = await getCompareStatements('CERA', { refresh: true });
 		expect(data.basis).toBe('standalone_only');
 		expect(data.sections.find((s) => s.id === 'pl')?.labels).toEqual(['Mar 2025', 'Mar 2026']);
 	});

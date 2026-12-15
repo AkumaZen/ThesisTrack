@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { companyCache } from '$lib/server/db/valuationSchema';
-import { detectBasis, showsStandaloneYears } from './scraper';
+import { detectBasis, needsPlainPage, preferPlainPage } from './scraper';
 import { bseSlugFor } from './screenerSlug';
 import { CompanyNotLoadedError } from './companyCache';
 import { inGuestContext } from '$lib/server/guestContext';
@@ -289,10 +289,10 @@ async function scrape(symbol: string, slug: string): Promise<Scraped> {
 	let consolidated = detectBasis($) === 'consolidated';
 	let profitLoss = readTable($, 'pl', 'profit-loss').section;
 	const empty = profitLoss.labels.length === 0 || profitLoss.rows.length === 0;
-	if (empty || showsStandaloneYears($)) {
+	if (empty || needsPlainPage($)) {
 		const $plain = await loadPage(slug, false);
 		const plain = readTable($plain, 'pl', 'profit-loss').section;
-		if (empty || (plain.labels.length > 0 && plain.rows.length > 0)) {
+		if (empty || (plain.rows.length > 0 && preferPlainPage($, $plain))) {
 			$ = $plain;
 			consolidated = false;
 			profitLoss = plain;

@@ -80,12 +80,16 @@ describe('companies without group accounts', () => {
 	};
 
 	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15) });
 		vi.stubGlobal('setTimeout', (run: () => void) => {
 			run();
 			return 0;
 		});
 	});
-	afterEach(() => vi.unstubAllGlobals());
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
 
 	it('looks at the newest financial year, not TTM', () => {
 		const shows = (labels: string[]) => showsStandaloneYears(cheerio.load(statements(labels, labels.map(() => 1))));
@@ -121,6 +125,30 @@ describe('companies without group accounts', () => {
 	it('keeps the group page when the plain page has no statements', async () => {
 		serve(statements([marked('Mar 2025'), marked('Mar 2026')], [100, 120]), statements([], []));
 		expect((await fetchCompanyFinancials('NOPLAIN')).annual).toHaveLength(2);
+	});
+
+	it('switches when group accounts stopped and the plain page has a newer year', async () => {
+		const group = statements(['Mar 2024', 'Mar 2025'], [100, 110]);
+		const plain = statements(['Mar 2024', 'Mar 2025', 'Mar 2026', 'TTM'], [90, 95, 120, 125]);
+		serve(group, plain);
+		const data = await fetchCompanyFinancials('CERA');
+		// Every year comes from the same page, so growth never mixes the two kinds.
+		expect(data.annual?.map((r) => r.sales)).toEqual([90, 95, 120]);
+		expect(data.basis).toBe('standalone');
+		expect((await fetchScreenerPage('CERA')).result.get_financials_profit_loss.years).toContain('Mar 2026');
+	});
+
+	it('keeps overdue group figures when the plain page is no newer', async () => {
+		serve(statements(['Mar 2024', 'Mar 2025'], [100, 110]), statements(['Mar 2024', 'Mar 2025'], [90, 95]));
+		const data = await fetchCompanyFinancials('LATE');
+		expect(data.annual?.at(-1)?.sales).toBe(110);
+		expect((await fetchScreenerPage('LATE')).result.get_financials_profit_loss.rows[0].values).toEqual(['100', '110']);
+	});
+
+	it('does not ask for the plain page while the group figures are current', async () => {
+		const request = serve(statements(['Mar 2025', 'Mar 2026'], [100, 110]), statements(['Mar 2026'], [90]));
+		await fetchCompanyFinancials('CURRENT');
+		expect(request).toHaveBeenCalledOnce();
 	});
 
 	it('gives the concall and Master Tracker readers the plain page too', async () => {

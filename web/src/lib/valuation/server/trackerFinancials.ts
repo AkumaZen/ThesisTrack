@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { showsStandaloneYears } from './scraper';
+import { needsPlainPage, preferPlainPage } from './scraper';
 
 /** One Screener statement section as reported: period headings plus labelled rows. */
 export function screenerTable($: cheerio.CheerioAPI, section: string) {
@@ -39,11 +39,11 @@ export function parseTrackerFinancials(html: string, url: string) {
 	};
 }
 
-/** Fetches the company page (consolidated first, unless it only has stand-alone years) and parses it; the HTML is returned for extra sections such as ratios. */
+/** Fetches the company page (consolidated first; scraper.ts decides when the plain page is better) and parses it; the HTML is returned for extra sections such as ratios. */
 export async function fetchScreenerPage(symbol: string) {
 	if (!/^[A-Z0-9&_.-]{1,40}$/i.test(symbol)) throw new Error('Invalid company identifier');
 	const base = `https://www.screener.in/company/${encodeURIComponent(symbol)}/`;
-	let groupPage: { result: ReturnType<typeof parseTrackerFinancials>; html: string } | null = null;
+	let groupPage: { result: ReturnType<typeof parseTrackerFinancials>; html: string; $: cheerio.CheerioAPI } | null = null;
 	for (const url of [base + 'consolidated/', base]) {
 		const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' }, signal: AbortSignal.timeout(30000) });
 		if (response.status === 404) continue;
@@ -51,11 +51,12 @@ export async function fetchScreenerPage(symbol: string) {
 		const html = await response.text();
 		const result = parseTrackerFinancials(html, url);
 		if (result.get_quarterly_results.years.length && result.get_financials_profit_loss.years.length) {
-			if (url === base || !showsStandaloneYears(cheerio.load(html))) return { result, html };
-			groupPage = { result, html };
+			const $ = cheerio.load(html);
+			if (url === base ? !groupPage || preferPlainPage(groupPage.$, $) : !needsPlainPage($)) return { result, html };
+			groupPage ??= { result, html, $ };
 		}
 	}
-	if (groupPage) return groupPage;
+	if (groupPage) return { result: groupPage.result, html: groupPage.html };
 	throw new Error('No reported financial statements found for this company');
 }
 
