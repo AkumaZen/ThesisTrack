@@ -26,7 +26,9 @@ Set by the user on 15 Dec 2026. Use it to judge which research and product ideas
 - What we look for: high growth, momentum and good margins.
 - This is a focus, not a filter in the app. The market cap list starts at Rs 500 crore, the breakout scanner stops at
   Rs 20,000 crore, and its lowest band is Rs 500 to 2,000 crore, so the exact range cannot be selected today.
-- No numeric thresholds for growth, momentum or margins are agreed yet. Ask; do not invent them.
+- Agreed thresholds: sales growth above 30% and profit growth above 20% a year over 3 years, operating margin 15% or more,
+  Stage 2 and ahead of the Nifty 500 over 6 months. The app does not apply them yet (`docs/plans/1-2-focus-scan.md`).
+  Ask before changing them.
 
 ## Operating Context
 

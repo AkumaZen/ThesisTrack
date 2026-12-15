@@ -11,6 +11,8 @@ keep the old row and say what replaced it.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 15 Dec 2026 | Focus scan thresholds: sales growth above 30% and profit growth above 20% a year over 3 years, operating margin 15% or more, Stage 2 and ahead of the Nifty 500 over 6 months. | Not given. |
+| 15 Dec 2026 | Gate 1 yes for ideas 1 and 2: one scanner screen for the focus range, growth, momentum and margins. Prepare a plan. | Not given. |
 | 15 Dec 2026 | Investment focus: Rs 1,000 to 20,000 crore market cap, high growth, momentum and good margins. No numeric thresholds set. | The goal is high growth, momentum and good margins. |
 | 15 Dec 2026 | New capabilities pass two approvals: the problem first, then the plan. | Claude decides engineering; the user decides product. |
 | 15 Dec 2026 | Normal deploys have no approval click in GitHub. Claude still asks before pushing to master. | The user does not want manual steps. |

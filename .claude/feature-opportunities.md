@@ -13,11 +13,12 @@ Keep this list short. Bugs and unfinished work do not belong here; they go in `.
 
 | No. | Idea | Status | Seen in the code (15 Dec 2026) | Still unknown |
 | --- | --- | --- | --- | --- |
-| 1 | Select the user's exact range, Rs 1,000 to 20,000 crore, in the breakout scanner | Researched | One band at a time; the lowest is Rs 500 to 2,000 crore (`mcapUniverse.js`, `scannerFilters.ts`) | Whether companies from Rs 500 to 1,000 crore should stay visible elsewhere |
-| 2 | One screen that combines growth, momentum and margins | Researched | The scanner applies one preset at a time. "Growth + Stage 2" joins growth and price stage but not margins; "OPM expansion" covers margins alone (`presetScans.ts`, scanner page) | What "high growth" and "good margins" mean in numbers, and whether margin level or margin improvement matters |
+| 1 | Select the user's exact range, Rs 1,000 to 20,000 crore, in the breakout scanner | Planned | One band at a time; the lowest is Rs 500 to 2,000 crore (`mcapUniverse.js`, `scannerFilters.ts`) | Whether companies from Rs 500 to 1,000 crore should stay visible elsewhere |
+| 2 | One screen that combines growth, momentum and margins | Planned | The scanner applies one preset at a time. "Growth + Stage 2" joins growth and price stage but not margins; "OPM expansion" covers margins alone (`presetScans.ts`, scanner page) | What "high growth" and "good margins" mean in numbers, and whether margin level or margin improvement matters |
 | 3 | Bring back the training-data export | Idea | Structured theses are still captured, but the export was removed in October 2026 | Whether it is wanted now, and whether there is enough data for it |
 
 Ideas 1 and 2 were researched together; the proposal is at the end of this file.
+Their plan is `docs/plans/1-2-focus-scan.md`. It waits for Gate 2, so nothing may be built yet.
 
 ## How to look for more
 
