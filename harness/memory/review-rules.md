@@ -13,36 +13,9 @@ Format per rule: statement, then **Why** (what feedback produced it) and
 
 ## Visual design
 
-- **Palette is exactly three neutrals, zero accent color**: `#faf9f5`
-  (paper/bg), `#141412` (ink/fg), `#f1eee7` (cream/surface), plus
-  `color-mix()` derivatives of those two base pairs. No lime, no hue of any
-  kind — status colors (`good`/`ok`/`warn`/`danger`) and `accent`/`accent-2/3/4`
-  all alias `var(--fg)`. A finding that recommends "add a color to
-  distinguish X" is wrong for this app unless the user asks for color back.
-  **Why**: explicit instruction — "I want only these colors in the entire
-  theme" (paper/ink/cream), later "remove lime entirely" including from
-  primary buttons. **Applies to**: any UI/UX finding about color, status
-  badges, button fills, focus rings.
-- **Primary actions are ink-fill (`bg-fg text-bg`), not a tinted/colored
-  fill.** **Why**: "replace this color with black" when lime was still the
-  primary-button fill. **Applies to**: buttons, primary CTAs.
-- **Headings (h1/h2/h3) render in Poppins; body/controls/labels stay in
-  Inter.** Global rule in `web/src/routes/layout.css`, not a per-component
-  choice. **Why**: "Remove existing fonts and use inter and poppins" →
-  "I want to change this completely not only specific" (i.e. don't scope the
-  swap to just stat numbers). **Applies to**: typography findings.
-- **Light and dark themes must be genuine inversions** (`--fg`/`--bg` swap,
-  every derived token tracks the swap) — never let both themes collapse to
-  the same values. **Why**: a `/impeccable polish` pass broke this
-  (light/dark had become no-ops) and the user flagged it explicitly.
-  **Applies to**: any dark-mode / theme-toggle finding.
-- **Page sections are cards**: `rounded-xl border border-border bg-surface
-  p-5` is the standard container for a pillar/section on the company page,
-  the ingest form, etc. Don't propose a different card treatment per page.
-  **Why**: "card wise for all the segments... proper card design with round
-  edges and proper design according to the theme" — applied consistently
-  across company detail and the New Company page afterward. **Applies to**:
-  layout/spacing findings on any page with distinct content sections.
+The earlier rules here (three neutrals and no accent, ink-filled primary buttons,
+Poppins and Inter, light and dark themes, rounded cards) were replaced by the
+later redesign. They are in git history. Follow `DESIGN.md`.
 
 ## Interaction / workflow
 

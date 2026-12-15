@@ -15,6 +15,7 @@ production-creds.md
 .claude/agents/*
 !.claude/agents/product-review.md
 !.claude/agents/executor-haiku.md
+!.claude/skills/
 node_modules/
 web/.svelte-kit/
 .neon

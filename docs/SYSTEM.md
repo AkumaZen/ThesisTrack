@@ -29,7 +29,7 @@ URLs of every non-thesis tool stay under `/valuation/...` for historical reasons
 The account menu holds Settings (`/valuation/settings`), Sector baskets (`/valuation/sectors`, admin), Team and access (`/admin/users`, admin) and Change password (`/account/password`).
 Keyboard shortcuts (`web/src/lib/components/shell/KeyboardShortcuts.svelte`): `?` lists them, `g` then a letter jumps (h Companies, r Review queue, u Guidance, i Ingest, w Watchlist, c Compare, s Sector rotation, b Breakout scanner, a Alerts, t Settings), `/` opens global search.
 
-Product principles that shape the code (from `PRODUCT.md`, still valid even though that file's stack description is outdated):
+Product principles that shape the code (from `PRODUCT.md`):
 
 - A thesis is captured in a falsifiable, structured shape (kill triggers with thresholds, reasoning chains) so the data can later train a model (SFT).
 - Thesis history is never rewritten: versions and buy/sell decisions are append-only, enforced by database triggers.
@@ -110,8 +110,6 @@ Historical or stale, do not treat as current:
 | Path | Status |
 | --- | --- |
 | `app/`, `api/`, `migrations/`, `seeds/`, `eval/`, `tests/` (repo root) | Untracked leftovers (`__pycache__` only) of the original FastAPI backend. The TypeScript code still says "Ports app/..." in comments because it was ported from there. |
-| `PRODUCT.md` | Product intent is still right; the stack description (FastAPI, vanilla JS) is outdated. |
-| `DESIGN.md` | Describes an older visual design (Poppins/Inter, cream paper). The live design is in `web/src/routes/layout.css` (section 4). |
 | `BUILD_PLAN.md`, `BUILD_PLAN_OLD.md`, `Steps-to-be-executed.md`, `Continual Harness.md`, `TO DO`, `BUGS-TO-FIX.md` | Planning history. |
 | `harness/memory/*`, `harness/journal/*`, `harness/skills/add-api-endpoint.md`, `harness/skills/continuous-review.md` | Older agent-harness records; `add-api-endpoint.md` describes the FastAPI shape. |
 | `web/README.md` | The default SvelteKit template README. |
@@ -159,7 +157,7 @@ Historical or stale, do not treat as current:
 - `read_only`: any write under `/api/valuation` is refused except personal ones (`/api/valuation/me`, `/strength/prefs`, `/tracking`, `/push`). Thesis APIs refuse their writes through `requireWrite`.
 - Guests: see 5.3.
 
-### 5.3 Guest mode (only on `feat/guest-mode`, not yet on master)
+### 5.3 Guest mode
 
 Anyone can explore without an account.
 

@@ -1,7 +1,6 @@
 # Project Memory
 
-Updated 2026-12-14. Single continuity record; one designated Sonnet owner updates it, Opus reviews
-significant changes. Historical references, loaded only as relevant: `harness/memory/STATE.md`,
+Updated 2026-12-14. Single continuity record, kept by the main session. Historical references, loaded only as relevant: `harness/memory/STATE.md`,
 `harness/memory/decisions.md`, `harness/memory/gotchas.md`. Do not treat old records as current task queues.
 
 ## Architecture and constraints
@@ -22,8 +21,8 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - `thesis_versions`/`position_decisions` append-only. Never edit applied migrations. Apply required
   production migrations before deploying dependent code. Explicit approval for destructive work,
   deployment, irreversible migrations and production writes. Preserve unrelated changes and secrets.
-  `.production.env` is stale Aiven configuration. Commit trailer:
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  `.production.env` is stale Aiven configuration. Commit messages: no AI
+  co-author line and no em dashes (user's global rule).
 
 ## Completed and established behavior
 - Thesis/valuation unified; Master Tracker shipped; mobile fit and batched prices implemented.
@@ -143,5 +142,14 @@ significant changes. Historical references, loaded only as relevant: `harness/me
   needs explicit approval), Phase C (audit log, retention), epoch-ms columns to timestamptz, Web Push (VAPID_SUBJECT),
   backups, shutdown of Vercel, Neon and cron-job.org, GitHub variable APP_URL.
 - Server folder: every project lives in /home/deploy/projects/<name> (user's rule, 15 Dec 2026; not /opt). Root has the
-  shortcut ~/projects. /opt/thesistrack is a temporary link for the deploy.yml still on master; remove it after the
-  first deploy that uses the new path.
+  shortcut ~/projects. The old /opt/thesistrack link is removed.
+- Guest sign-in fix (2d96f91) is live and checked: /login is open to guests, all three Sign in links open the form.
+
+## Operating plan for Claude (user's document, Phase 1 approved 15 Dec 2026)
+- Phase 1 done: rules and two gates in CLAUDE.md, PRODUCT.md and DESIGN.md corrected, project skills allowed in git.
+- Next phases, each needs its own go-ahead: 2 durable context (opportunity and decision logs, quality standards; do not
+  duplicate docs/SYSTEM.md), 3 /feature-discovery and /feature-plan, 4 /implement-approved and /visual-qa,
+  5 /app-review (its documented skill file never reached git; no run is logged) and /release-review, 6 a trial.
+- The user's old master/executor agents in ~/.claude/agents contradict the one-agent rule; their choice to remove.
+- The main folder (D:/My Projects/notes-archive/tracker) has uncommitted CLAUDE.md and .gitignore edits. The SSH rules
+  from it are now in CLAUDE.md here; expect a small conflict when that folder is updated.

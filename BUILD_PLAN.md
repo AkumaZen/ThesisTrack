@@ -1,5 +1,8 @@
 # Thesis Tracker — Implementation Plan
 
+> **Historical (marked 15 Dec 2026). Do not follow this as a current plan.** It records the move to SvelteKit.
+> The app no longer runs on Vercel and the training export was removed. Use `docs/SYSTEM.md` instead.
+
 **Audience:** whoever (human or agent) works on this codebase next.
 **Status:** implemented. This describes the system as it actually exists in `web/`, not a proposal.
 **Supersedes:** `BUILD_PLAN_OLD.md` (the original Python/FastAPI + vanilla-JS plan). See `harness/memory/decisions.md`, ADR-028, for why the rewrite happened and what changed behaviorally (nothing — this was a faithful port, not a redesign).
