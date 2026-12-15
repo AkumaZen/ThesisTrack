@@ -77,7 +77,8 @@ Breadth: the share of stocks below their 50 and 200 day averages.
 
 Breakout scanner: every stock, classified by stage.
 1. Click a stage chip to narrow the list.
-2. Pick a "Preset scan" from the dropdown.
+2. Pick a "Preset scan" from the dropdown. "Focus scan" finds companies in our size range with high growth, good margins and
+   momentum. Companies with a missing figure are listed under "Could not be judged" with the reason.
 3. Open "More filters" for extra signals, and use the sector and market cap dropdowns.
 4. To keep a scan, open "Data", then "Save this scan", name it and press "Save".
 5. Press "Saved scans" to reopen it later.

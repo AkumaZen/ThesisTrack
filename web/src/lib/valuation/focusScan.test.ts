@@ -72,7 +72,7 @@ describe('focusVerdict', () => {
 	});
 
 	it('leaves out banks, lenders, insurers and brokers', () => {
-		for (const industry of ['Private Sector Bank', 'Non Banking Financial Company (NBFC)', 'General Insurance', 'Stockbroking & Allied', 'Microfinance Institutions', 'Capital Markets', 'Housing Finance Company', 'Other Bank', 'Life Insurance', 'Financial Products Distributor']) {
+		for (const industry of ['Private Sector Bank', 'Non Banking Financial Company (NBFC)', 'General Insurance', 'Stockbroking & Allied', 'Microfinance Institutions', 'Holding Company', 'Investment Company', 'Capital Markets', 'Housing Finance Company', 'Other Bank', 'Life Insurance', 'Financial Products Distributor']) {
 			expect(result({ fundamentals: statements({ industry }) }), industry).toBe('fails');
 		}
 	});

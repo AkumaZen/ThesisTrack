@@ -212,7 +212,7 @@ export const PRESETS: PresetDef[] = [
 		id: 'focus',
 		group: 'focus',
 		label: 'Focus scan',
-		description: `Rs 1,000 to 20,000 crore, sales up more than ${FOCUS_SALES_CAGR_PCT}% and profit more than ${FOCUS_PROFIT_CAGR_PCT}% a year over 3 years, operating margin ${FOCUS_OPM_PCT}% or more, in Stage 2 and ahead of the Nifty 500 over 6 months. Banks, lenders, insurers and brokers are left out.`
+		description: `Rs 1,000 to 20,000 crore, sales up more than ${FOCUS_SALES_CAGR_PCT}% and profit more than ${FOCUS_PROFIT_CAGR_PCT}% a year over 3 years, operating margin ${FOCUS_OPM_PCT}% or more, in Stage 2 and ahead of the Nifty 500 over 6 months. Banks, lenders, insurers, brokers and holding companies are left out.`
 	},
 	{ id: 'stage2', group: 'price', label: 'Stage 2', description: 'Weinstein Stage 2: advancing, or a confirmed breakout.' },
 	{

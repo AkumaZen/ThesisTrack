@@ -51,15 +51,16 @@ const FINANCIAL_INDUSTRY = /\b(bank|finance|financial|nbfc|insurance|housing fin
 export const isFinancialIndustry = (industry: string | null | undefined) =>
 	!!industry && FINANCIAL_INDUSTRY.test(industry);
 
-/** Names the pattern above misses. Kept apart so the older presets keep matching exactly what they did. */
-const BROKER_OR_MICROLENDER = /broking|broker|microfinance/i;
+/** Names the pattern above misses. Kept apart so the older presets keep matching exactly what they did. Holding and
+ *  investment companies belong here: Screener files brokers such as Choice International under "Holding Company". */
+const BROKER_OR_MICROLENDER = /broking|broker|microfinance|holding company|investment company/i;
 export const isLenderOrBroker = (industry: string | null | undefined) =>
 	isFinancialIndustry(industry) || (!!industry && BROKER_OR_MICROLENDER.test(industry));
 
 export interface FundamentalMetrics {
 	/** Industry looks like a bank or lender: debt-based presets do not apply. */
 	financial: boolean;
-	/** The same, plus brokers and microlenders: an operating margin does not compare for them. */
+	/** The same, plus brokers, microlenders, holding and investment companies: an operating margin does not compare for them. */
 	lenderOrBroker: boolean;
 	/** Latest ROCE in % (Screener's headline figure) and the mean of the last three financial years. */
 	roce: number | null;

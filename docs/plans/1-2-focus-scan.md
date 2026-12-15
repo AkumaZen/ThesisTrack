@@ -1,6 +1,6 @@
 # Plan: Focus scan (ideas 1 and 2)
 
-Written Tue, 15 Dec 2026. Status: approved at Gate 2 on 15 Dec 2026.
+Written Tue, 15 Dec 2026. Status: approved at Gate 2 and built on 15 Dec 2026. Not deployed. See "What the build found" at the end.
 
 Gate 1 proposed combining several presets and a market cap range. The thresholds chosen since then make a smaller design
 possible: **one new preset, "Focus scan", that holds the whole rule.** Gate 2 is asked for this smaller version.
@@ -99,7 +99,7 @@ A separate journey diagram was not drawn. It needs to say how each step feels, a
 | --- | --- |
 | Admin, analyst | Use it, save it, share it, switch on alerts, load missing data |
 | Read-only | Use it and open shared scans. No saving and no loading, as today |
-| Guest | Use it on the companies guests may see. No saved scans, as today |
+| Guest | Use it on every company, as the scanner already works for guests. Company pages stay limited. No saved scans |
 
 No permission changes. The server already refuses saves and loads from read-only accounts and guests.
 
@@ -188,3 +188,16 @@ about 62. The stricter bar gives a short list, and leaves out steady compounders
 - Stop if any figure differs for a reason we cannot explain.
 
 **Needs its own yes afterwards:** pushing to master, which deploys, and loading company data on the live site.
+
+## What the build found
+
+- **Choice International** is filed by Screener as a "Holding Company", not a broker. Holding and investment companies are
+  therefore left out too, otherwise the plan's own example would have passed.
+- **Guests** see the whole scanner list. The plan first said they see only the companies chosen for guests, which is wrong.
+- **Companies without consolidated accounts cannot be judged yet.** Screener marks their years "Mar 2026 (S)", and the app
+  cannot read that label. The older growth presets miss them too. Fixing it would change what those presets match, which is
+  a stop condition here, so it waits for the user. Two of the 22 sampled companies are affected.
+- **Screener and StockScans differ on profit growth.** Krishna Defence is 102% on Screener and 71% on StockScans. Deep
+  Industries is 16% and 23%, so it passes on one and fails on the other. The app uses Screener.
+- **Checked with made-up prices.** Statements were real. Momentum on real prices was not checked, because there is no price
+  login on this computer.

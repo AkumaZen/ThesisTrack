@@ -24,10 +24,10 @@ Set by the user on 15 Dec 2026. Use it to judge which research and product ideas
 
 - Market cap: Rs 1,000 crore to Rs 20,000 crore.
 - What we look for: high growth, momentum and good margins.
-- This is a focus, not a filter in the app. The market cap list starts at Rs 500 crore, the breakout scanner stops at
-  Rs 20,000 crore, and its lowest band is Rs 500 to 2,000 crore, so the exact range cannot be selected today.
+- The breakout scanner's "Focus scan" preset applies all of this at once. Elsewhere it is a focus, not a filter: the market cap list starts at Rs 500 crore, the breakout scanner stops at
+  Rs 20,000 crore, and its lowest band is Rs 500 to 2,000 crore, so only the Focus scan uses the exact range.
 - Agreed thresholds: sales growth above 30% and profit growth above 20% a year over 3 years, operating margin 15% or more,
-  Stage 2 and ahead of the Nifty 500 over 6 months. The app does not apply them yet (`docs/plans/1-2-focus-scan.md`).
+  Stage 2 and ahead of the Nifty 500 over 6 months. They live in `web/src/lib/valuation/focusScan.ts`.
   Ask before changing them.
 
 ## Operating Context

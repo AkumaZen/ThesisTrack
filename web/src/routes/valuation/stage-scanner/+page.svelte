@@ -36,6 +36,7 @@
 		type PresetId,
 		type PresetInput
 	} from '$lib/valuation/presetScans';
+	import { focusVerdict, inFocusRange } from '$lib/valuation/focusScan';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -294,6 +295,7 @@
 			metrics: x.r.presets,
 			growth: data.growth[x.symbol] ?? null,
 			fundamentals: data.fundamentals[x.symbol] ?? null,
+			mcapCr: x.mcapCr,
 			// The stored 5-year high, kept current with the last year of stored candles.
 			high5y: x.symbol in data.high5y ? currentHigh5y(data.high5y[x.symbol], x.r.presets?.high52) : null,
 			universeRank: a != null && b != null ? { r3m: a, r6m: b } : null
@@ -309,6 +311,39 @@
 	const highCoverage = $derived(loaded.filter((x) => x.symbol in data.high5y).length);
 	const usesUniverseRank = $derived(loaded.some((x) => rsBasis(x.r.presets) === 'universe'));
 	const activePreset = $derived(PRESETS.find((p) => p.id === presetFilter) ?? null);
+
+	// The Focus scan says how much of its range it could judge, and lists every company it could not
+	// with the reason, so a missing figure never reads as a company that failed.
+	const bySymbol = $derived(new Map(loaded.map((x) => [x.symbol, x])));
+	const focus = $derived.by(() => {
+		if (presetFilter !== 'focus') return null;
+		let total = 0;
+		let passes = 0;
+		const unjudged = new Map<string, { symbol: string; name: string }[]>();
+		let unjudgedCount = 0;
+		for (const symbol of data.symbols) {
+			const mcapCr = data.mcapBySymbol[symbol];
+			if (!inFocusRange(mcapCr) || !(symbol in results || symbol in failed)) continue;
+			total++;
+			const x = bySymbol.get(symbol);
+			const v = focusVerdict(
+				x ? presetInput(x) : { stage: null, metrics: null, fundamentals: data.fundamentals[symbol] ?? null, mcapCr }
+			);
+			if (v.result === 'passes') passes++;
+			if (v.result !== 'unjudged') continue;
+			unjudgedCount++;
+			const key = v.reasons.map((r, i) => (i ? r[0].toLowerCase() + r.slice(1) : r)).join(', ');
+			unjudged.set(key, [...(unjudged.get(key) ?? []), { symbol, name: nameOf(symbol) }]);
+		}
+		return {
+			total,
+			passes,
+			judged: total - unjudgedCount,
+			unjudgedCount,
+			groups: [...unjudged].sort((a, b) => b[1].length - a[1].length)
+		};
+	});
+	let dataOpen = $state(false);
 
 	// List or chart grid for the results.
 	let layout = $state<'list' | 'grid'>('list');
@@ -394,7 +429,7 @@
 					name: 'Breakout scanner',
 					notes: [
 						`Stage 2 breakout scanner, exported ${new Date().toLocaleString('en-IN')}.`,
-						`Filter: ${stageFilter === 'all' ? 'all stages' : stageFilter}${basketFilter ? `, ${basketFilter}` : ''}${bandFilter !== 'all' ? `, ${MCAP_BANDS.find((b) => b.key === bandFilter)?.label}` : ''}${signalFilter !== 'all' ? `, ${SIGNALS.find((x) => x.key === signalFilter)?.label}` : ''}${query.trim() ? `, search "${query.trim()}"` : ''}.`
+						`Filter: ${activePreset ? `${activePreset.label} (${activePreset.description.replace(/\.$/, '')}), ` : ''}${stageFilter === 'all' ? 'all stages' : stageFilter}${basketFilter ? `, ${basketFilter}` : ''}${bandFilter !== 'all' ? `, ${MCAP_BANDS.find((b) => b.key === bandFilter)?.label}` : ''}${signalFilter !== 'all' ? `, ${SIGNALS.find((x) => x.key === signalFilter)?.label}` : ''}${query.trim() ? `, search "${query.trim()}"` : ''}.`
 					],
 					columns: [
 						{ header: 'Company', width: 34 },
@@ -553,6 +588,11 @@
 	{#if activePreset}
 		<p class="preset-note" data-testid="preset-note">
 			{activePreset.description}
+			{#if focus}
+				<strong data-testid="focus-coverage"
+					>{focus.passes.toLocaleString('en-IN')} {focus.passes === 1 ? 'company passes' : 'companies pass'}. {focus.judged.toLocaleString('en-IN')} of {focus.total.toLocaleString('en-IN')} in the range could be judged{pending.length > 0 ? ' so far' : ''}.</strong
+				>
+			{/if}
 			{#if activePreset.id === 'relative-strength' && usesUniverseRank}
 				No Nifty 500 series is stored for some of these, so they are ranked inside our own universe instead.
 			{/if}
@@ -600,7 +640,7 @@
 	{/if}
 
 	{#if canLoadHistory}
-		<details class="calm-disclosure data-area no-print" data-testid="scan-data">
+		<details class="calm-disclosure data-area no-print" data-testid="scan-data" bind:open={dataOpen}>
 			<summary>Data{missingHistory > 0 ? ` (${missingHistory} without history)` : ''}</summary>
 			<div class="data-body">
 				<details class="scan-data" data-testid="save-scan">
@@ -631,7 +671,7 @@
 				{#if data.mcapAsOf}
 					<LoadHistoryPanel missing={missingHistory} onFinished={historyLoaded} />
 				{/if}
-				<p class="data-label">For the fundamental and 5-year-high presets</p>
+				<p class="data-label">For the Focus scan and the fundamental and 5-year-high presets</p>
 				<BatchLoadPanel
 					label="Load missing financials"
 					noun="financial statements"
@@ -689,6 +729,9 @@
 							<a class="wl-name" href={resolve('/valuation/company/[symbol]', { symbol })}>{nameOf(symbol)}</a>
 							<span class="scan-sub scan-sym">{symbol} · {data.basketsBySymbol[symbol]?.[0] ?? 'Unclassified'}</span>
 							<PresetBadges ids={matches.get(symbol) ?? []} max={2} />
+							{#if activePreset}
+								<span class="scan-sub why-phone">{presetDetail(activePreset.id, presetInput(entry))}</span>
+							{/if}
 						</td>
 						<td>
 							<span class="tag {stageInfo(r.stage).tone}">{stageInfo(r.stage).short}</span>
@@ -718,9 +761,23 @@
 				{:else}
 					<tr>
 						<td colspan={COLUMNS.length + (activePreset ? 1 : 0)} class="muted scan-empty" data-testid="scan-empty">
-							{pending.length > 0
-								? 'Nothing matches yet - more stocks are still being scanned.'
-								: 'No stocks match these filters.'}
+							<div class="empty-note">
+								{#if pending.length > 0}
+									Nothing matches yet - more stocks are still being scanned.
+								{:else if focus && focus.judged === 0}
+									No company can be judged yet.
+									{#if canLoadHistory}
+										<button type="button" class="wl-strip-btn" onclick={() => (dataOpen = true)}>Open Data to load the figures</button>
+									{/if}
+								{:else if focus && focus.passes === 0}
+									No company passes the Focus scan today.
+									{#if focus.unjudgedCount > 0}
+										{focus.unjudgedCount.toLocaleString('en-IN')} could not be judged; the reasons are listed below.
+									{/if}
+								{:else}
+									No stocks match these filters.
+								{/if}
+							</div>
 						</td>
 					</tr>
 				{/each}
@@ -737,6 +794,24 @@
 		</p>
 	{/if}
 
+	{/if}
+
+	{#if focus && focus.unjudgedCount > 0 && pending.length === 0}
+		<details class="scan-nopx" data-testid="focus-unjudged">
+			<summary>Could not be judged ({focus.unjudgedCount.toLocaleString('en-IN')})</summary>
+			<p class="hint">
+				Nothing known rules these companies out, but a figure the Focus scan needs is missing. "Data" above loads
+				prices and statements.
+			</p>
+			{#each focus.groups as [reason, companies] (reason)}
+				<p class="unjudged-reason">{reason} ({companies.length.toLocaleString('en-IN')})</p>
+				<ul>
+					{#each companies as c (c.symbol)}
+						<li><a href={resolve('/valuation/company/[symbol]', { symbol: c.symbol })}>{c.name}</a></li>
+					{/each}
+				</ul>
+			{/each}
+		</details>
 	{/if}
 
 	{#if noPriceRows.length > 0}
@@ -855,7 +930,28 @@
 		font-size: 12px;
 		color: var(--muted);
 	}
+	.unjudged-reason {
+		margin: var(--space-2) 0 var(--space-1);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	/* "Why it matches" is the last column, off-screen on a phone, so the same line sits under the name there. */
+	.why-phone {
+		display: none;
+	}
 	@media (max-width: 640px) {
+		/* The table is wider than the phone: keep its empty message, and the button in it, on screen. */
+		.empty-note {
+			position: sticky;
+			left: 10px;
+			width: calc(100vw - 72px);
+			text-align: left;
+			white-space: normal;
+		}
+		.why-phone {
+			display: block;
+			white-space: normal;
+		}
 		.scan-chips {
 			flex-wrap: nowrap;
 			overflow-x: auto;
