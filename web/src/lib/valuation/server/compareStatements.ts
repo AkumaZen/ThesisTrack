@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { companyCache } from '$lib/server/db/valuationSchema';
-import { detectBasis } from './scraper';
+import { detectBasis, showsStandaloneYears } from './scraper';
 import { bseSlugFor } from './screenerSlug';
 import { CompanyNotLoadedError } from './companyCache';
 import { inGuestContext } from '$lib/server/guestContext';
@@ -288,10 +288,15 @@ async function scrape(symbol: string, slug: string): Promise<Scraped> {
 	// a consolidated basis marker. Check the parsed data, not the raw row count or basis label.
 	let consolidated = detectBasis($) === 'consolidated';
 	let profitLoss = readTable($, 'pl', 'profit-loss').section;
-	if (profitLoss.labels.length === 0 || profitLoss.rows.length === 0) {
-		$ = await loadPage(slug, false);
-		consolidated = false;
-		profitLoss = readTable($, 'pl', 'profit-loss').section;
+	const empty = profitLoss.labels.length === 0 || profitLoss.rows.length === 0;
+	if (empty || showsStandaloneYears($)) {
+		const $plain = await loadPage(slug, false);
+		const plain = readTable($plain, 'pl', 'profit-loss').section;
+		if (empty || (plain.labels.length > 0 && plain.rows.length > 0)) {
+			$ = $plain;
+			consolidated = false;
+			profitLoss = plain;
+		}
 	}
 	if (profitLoss.labels.length === 0 || profitLoss.rows.length === 0)
 		throw new Error(`No financial statements available on Screener: ${symbol}`);

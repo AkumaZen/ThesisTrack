@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { AnnualRow } from '../fundamentals';
+import { isStandaloneMarked } from '../quarters';
 
 const USER_AGENT =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -170,6 +171,16 @@ function extractYearLabels($: cheerio.CheerioAPI, sectionId: string): string[] {
 		.get();
 }
 
+/** The financial years the P&L table shows, without the trailing TTM column. */
+const yearLabels = ($: cheerio.CheerioAPI) => extractYearLabels($, 'profit-loss').filter((l) => !/TTM/i.test(l));
+
+/** True when the newest year on Screener's group page is marked "(S)": the company has no current group
+ *  accounts, and its plain page has the same figures with clean labels, TTM and the industry. */
+export function showsStandaloneYears($: cheerio.CheerioAPI): boolean {
+	const newest = yearLabels($).at(-1);
+	return newest != null && isStandaloneMarked(newest);
+}
+
 function extractBalanceSheet($: cheerio.CheerioAPI): CompanyFinancials['balanceSheet'] {
 	const labels = extractYearLabels($, 'balance-sheet');
 	if (labels.length === 0) return null;
@@ -251,7 +262,7 @@ function extractQuarters($: cheerio.CheerioAPI): CompanyFinancials['quarters'] {
 
 /** Rows by year label from the P&L, balance sheet and ratios tables. A year missing from a table stays null. */
 export function extractAnnual($: cheerio.CheerioAPI): AnnualRow[] {
-	const plLabels = extractYearLabels($, 'profit-loss').filter((l) => !/TTM/i.test(l));
+	const plLabels = yearLabels($);
 	const bsLabels = extractYearLabels($, 'balance-sheet');
 	const ratioLabels = extractYearLabels($, 'ratios');
 	const sales = extractRow($, 'profit-loss', 'Sales');
@@ -381,7 +392,10 @@ async function scrapeOnce(symbol: string): Promise<CompanyFinancials> {
 	const consolidatedIsStale =
 		consolidatedLatestYear != null && new Date().getFullYear() - consolidatedLatestYear > 2;
 
-	if (years.length === 0 || consolidatedIsStale) {
+	// The group page can also hold nothing but stand-alone years (marked "(S)").
+	const onlyStandalone = showsStandaloneYears($);
+
+	if (years.length === 0 || consolidatedIsStale || onlyStandalone) {
 		const standaloneUrl = `https://www.screener.in/company/${encodeURIComponent(upper)}/`;
 		const standaloneHtml = await politeFetch(standaloneUrl);
 		const $standalone = cheerio.load(standaloneHtml);
@@ -390,6 +404,7 @@ async function scrapeOnce(symbol: string): Promise<CompanyFinancials> {
 
 		const standaloneIsFresherOrOnlyOption =
 			years.length === 0 ||
+			onlyStandalone ||
 			(standaloneLatestYear != null &&
 				(consolidatedLatestYear == null || standaloneLatestYear > consolidatedLatestYear));
 
@@ -397,9 +412,10 @@ async function scrapeOnce(symbol: string): Promise<CompanyFinancials> {
 			// Re-source everything downstream (ratios, pros/cons, shareholding, quarters, ...)
 			// from the same standalone page too, not just the P&L years — mixing a stale
 			// consolidated basis with fresh standalone years would be its own inconsistency.
+			const hadGroupYears = yearLabels($).some((l) => !isStandaloneMarked(l));
 			$ = $standalone;
 			years = standaloneYears;
-			basis = consolidatedLatestYear == null ? 'standalone_only' : 'standalone';
+			basis = hadGroupYears ? 'standalone' : 'standalone_only';
 		}
 	}
 

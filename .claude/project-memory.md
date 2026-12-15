@@ -155,8 +155,8 @@ Updated 2026-12-14. Single continuity record, kept by the main session. Historic
   `thesistrack` profile in ~/.diagram-design/profiles, selected by .diagram-design.
   /feature-discovery was tried on ideas 1 and 2 by following its file: new project skills load only in a new session, so
   calling either command by name is still untested. Gate 1 yes on 15 Dec 2026. Gate 2 yes the same
-  day. The Focus scan is built on this branch (docs/plans/1-2-focus-scan.md) and is not deployed. Open: the "(S)" label gap
-  in docs/SYSTEM.md 7.10, which the user has to decide because fixing it changes what existing presets match.
+  day. The Focus scan is built on this branch (docs/plans/1-2-focus-scan.md) and is not deployed. The "(S)" year-label bug is
+  fixed too (docs/SYSTEM.md 7.10): never make `monthIndex` accept "(S)", group tables mix stand-alone and group years.
 - The live site has no company records, prices or scan results yet (15 Dec 2026); scanner and breadth are empty until loaded.
 - Next phases, each needs its own go-ahead: 4 /implement-approved and /visual-qa,
   5 /app-review (its documented skill file never reached git; no run is logged) and /release-review, 6 a trial.

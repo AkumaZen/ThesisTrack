@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as cheerio from 'cheerio';
-import { detectBasis, extractAnnual } from './scraper';
+import { detectBasis, extractAnnual, fetchCompanyFinancials, showsStandaloneYears } from './scraper';
+import { fetchScreenerPage } from './trackerFinancials';
 
 const page = (sub: string) =>
 	cheerio.load(`<section id="profit-loss"><h2>Profit &amp; Loss</h2><p class="sub">${sub}</p></section>`);
@@ -61,5 +62,74 @@ describe('extractAnnual', () => {
 		expect(rows).toEqual([
 			{ label: 'Mar 2025', sales: 5, opmPct: null, netProfit: null, equity: null, borrowings: null, fixedAssets: null, cwip: null, roce: null }
 		]);
+	});
+});
+
+/** Screener's group page marks a year "(S)" when it only has that company's stand-alone figures for it. */
+describe('companies without group accounts', () => {
+	const statements = (labels: string[], sales: number[], extra = '') =>
+		`<div id="top"><h1>Example Ltd</h1></div>${extra}` +
+		table('profit-loss', labels, [['Sales&nbsp;+', sales], ['Net Profit&nbsp;+', sales]]) +
+		table('quarters', labels, [['Sales&nbsp;+', sales], ['Net Profit&nbsp;+', sales]]);
+	const marked = (l: string) => `${l}\n (S)`;
+	const industry = '<a title="Industry">Other Bank</a>';
+	const serve = (group: string, plain: string) => {
+		const request = vi.fn(async (url: string) => new Response(url.includes('/consolidated/') ? group : plain));
+		vi.stubGlobal('fetch', request);
+		return request;
+	};
+
+	beforeEach(() => {
+		vi.stubGlobal('setTimeout', (run: () => void) => {
+			run();
+			return 0;
+		});
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('looks at the newest financial year, not TTM', () => {
+		const shows = (labels: string[]) => showsStandaloneYears(cheerio.load(statements(labels, labels.map(() => 1))));
+		expect(shows([marked('Mar 2025'), marked('Mar 2026')])).toBe(true);
+		expect(shows([marked('Mar 2025'), marked('Mar 2026'), 'TTM'])).toBe(true);
+		expect(shows([marked('Mar 2025'), 'Mar 2026'])).toBe(false);
+		expect(shows(['Mar 2025', 'Mar 2026', 'TTM'])).toBe(false);
+		expect(shows([])).toBe(false);
+	});
+
+	it('reads the plain page, which has clean years and the industry', async () => {
+		serve(
+			statements([marked('Mar 2025'), marked('Mar 2026')], [100, 120]),
+			statements(['Mar 2025', 'Mar 2026', 'TTM'], [100, 120, 130], industry)
+		);
+		const data = await fetchCompanyFinancials('ONLYONE');
+		expect(data.annual?.map((r) => [r.label, r.sales])).toEqual([['Mar 2025', 100], ['Mar 2026', 120]]);
+		expect(data.quarters[0].label).toBe('Mar 2025');
+		expect(data.industry).toBe('Other Bank');
+		expect(data.basis).toBe('standalone_only');
+	});
+
+	it('keeps group figures when only older years are stand-alone', async () => {
+		const request = serve(
+			statements([marked('Mar 2025'), 'Mar 2026'], [100, 900]),
+			statements(['Mar 2025', 'Mar 2026'], [100, 120])
+		);
+		const data = await fetchCompanyFinancials('NEWGROUP');
+		expect(request).toHaveBeenCalledOnce();
+		expect(data.annual?.at(-1)).toMatchObject({ label: 'Mar 2026', sales: 900 });
+	});
+
+	it('keeps the group page when the plain page has no statements', async () => {
+		serve(statements([marked('Mar 2025'), marked('Mar 2026')], [100, 120]), statements([], []));
+		expect((await fetchCompanyFinancials('NOPLAIN')).annual).toHaveLength(2);
+	});
+
+	it('gives the concall and Master Tracker readers the plain page too', async () => {
+		serve(
+			statements([marked('Mar 2025'), marked('Mar 2026')], [100, 120]),
+			statements(['Mar 2025', 'Mar 2026'], [100, 120])
+		);
+		expect((await fetchScreenerPage('ONLYONE')).result.get_financials_profit_loss.years).toEqual(['Mar 2025', 'Mar 2026']);
+		serve(statements([marked('Mar 2025'), marked('Mar 2026')], [100, 120]), statements([], []));
+		expect((await fetchScreenerPage('NOPLAIN')).result.get_financials_profit_loss.years).toHaveLength(2);
 	});
 });

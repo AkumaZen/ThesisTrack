@@ -73,6 +73,14 @@ describe('comparison standalone fallback', () => {
 		expect(data.sections.find((s) => s.id === 'pl')?.rows[1].values).toEqual([0, 45]);
 	});
 
+	it('reads the plain page when the group page only has stand-alone years', async () => {
+		const marked = page(true, true).replace(/(Mar 202\d)</g, '$1\n (S)<');
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url.includes('/consolidated/') ? marked : page(true))));
+		const data = await getCompareStatements('UJJIVANSFB', { refresh: true });
+		expect(data.basis).toBe('standalone_only');
+		expect(data.sections.find((s) => s.id === 'pl')?.labels).toEqual(['Mar 2025', 'Mar 2026']);
+	});
+
 	it('refetches blank results cached before the fallback fix', async () => {
 		cached.rows = [{ fetchedAt: Date.now(), data: { shapeVersion: 1, sections: [] } }];
 		const request = vi.fn(async (url: string) => new Response(page(!url.includes('/consolidated/'))));

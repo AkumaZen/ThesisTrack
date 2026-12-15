@@ -140,6 +140,11 @@ describe('statementsDue', () => {
 		expect(statementsDue('Mar 2026', july - 31 * day, july)).toBe(true);
 		expect(statementsDue('Mar 2027', at(2026, 11), july)).toBe(false);
 	});
+	it('asks again after a day for a record stored with stand-alone marks in its years', () => {
+		const now = at(2026, 11);
+		expect(statementsDue('Mar 2026\n (S)', now - 2 * day, now)).toBe(true);
+		expect(statementsDue('Mar 2026\n (S)', now - day / 2, now)).toBe(false);
+	});
 	it('leaves a record without a readable year alone', () => {
 		expect(statementsDue(null, 0)).toBe(false);
 		expect(statementsDue('TTM', 0)).toBe(false);

@@ -3,7 +3,7 @@
  * fundamental presets and the quarterly results table. Pure: nothing here reads a database or the
  * network. Missing inputs give null for that measure, never a guess.
  */
-import { growthPct, monthIndex, type QuarterRow } from './quarters';
+import { growthPct, isStandaloneMarked, monthIndex, type QuarterRow } from './quarters';
 
 /** One financial year, joined across Screener's P&L, balance sheet and ratios tables (Rs crore, % for the ratios). */
 export interface AnnualRow {
@@ -178,8 +178,10 @@ export const STATEMENTS_DUE_MONTHS = 15;
 /** A company that has not published yet is asked for again only after this many days. */
 export const STATEMENTS_RETRY_DAYS = 30;
 
-/** True when a stored record's newest financial year is old enough that a newer one should exist. */
+/** True when a stored record's newest financial year is old enough that a newer one should exist, or was read
+ *  from Screener's group page when only the stand-alone page has usable years (a stored record lasts a day). */
 export function statementsDue(yearLabel: string | null, fetchedAt: number, now: number = Date.now()): boolean {
+	if (yearLabel && isStandaloneMarked(yearLabel)) return now - fetchedAt > 24 * 60 * 60 * 1000;
 	const year = yearLabel ? monthIndex(yearLabel) : null;
 	if (year == null) return false;
 	const d = new Date(now);

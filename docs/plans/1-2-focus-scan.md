@@ -194,9 +194,10 @@ about 62. The stricter bar gives a short list, and leaves out steady compounders
 - **Choice International** is filed by Screener as a "Holding Company", not a broker. Holding and investment companies are
   therefore left out too, otherwise the plan's own example would have passed.
 - **Guests** see the whole scanner list. The plan first said they see only the companies chosen for guests, which is wrong.
-- **Companies without consolidated accounts cannot be judged yet.** Screener marks their years "Mar 2026 (S)", and the app
-  cannot read that label. The older growth presets miss them too. Fixing it would change what those presets match, which is
-  a stop condition here, so it waits for the user. Two of the 22 sampled companies are affected.
+- **Companies without group accounts could not be judged.** Screener's group page marks their years "Mar 2026 (S)", which
+  the app could not read, so the older growth presets missed them too. Two of the 22 sampled companies were affected. The
+  user approved the fix on 15 Dec 2026, knowing those presets will match more companies: the app now reads Screener's plain
+  page for them. The mark itself is still refused, because group tables often mix both kinds of year.
 - **Screener and StockScans differ on profit growth.** Krishna Defence is 102% on Screener and 71% on StockScans. Deep
   Industries is 16% and 23%, so it passes on one and fails on the other. The app uses Screener.
 - **Checked with made-up prices.** Statements were real. Momentum on real prices was not checked, because there is no price
