@@ -12,7 +12,7 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Postgres 16: thesis tables `public`, valuation tables `valuation`. Hosting (since 2026-12-14 branch
   claude/thesistracker-vps-migration-4d0555): Bluehost VPS 129.121.184.229 in Docker (web adapter-node,
   concall, postgres, caddy, cron), /home/deploy/projects/thesistrack, user deploy. Push to master = CI, GHCR images by SHA,
-  approval in GitHub env `production`, deploy/deploy.sh (migrate, health, auto rollback). Runbook
+  automatic deploy (no approval click), deploy/deploy.sh (migrate, health, auto rollback). Runbook
   deploy/README.md. Neon and Vercel to be shut down after VPS verification. Auth `tt_session`, roles
   admin/read_write/read_only.
 - Page views read stored prices; Angel One refresh jobs batch 50. Master Tracker research uses
@@ -134,7 +134,8 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Started on a fresh, empty database (migrations 0000 to 0038). Started once from the server with
   `deploy.sh <sha> --allow-empty`, approved by the user, after GitHub runs 2 to 4 stopped at the empty database.
   Run 4 had "Rollback drill" ticked instead of "First start only". Normal deploys go through GitHub;
-  the `production` approval gate was seen working on run 3.
+  deploys need no approval click (checked: runs 3 to 6 never waited), and the user wants it that way.
+  Never send the user to GitHub for a normal deploy: push after their yes, follow it, verify the live site.
 - Admins: rohit.negi@unwavering.in and siddhesh.dige@unwavering.in, both must set a password at first sign-in.
   Temporary passwords are in /root/first-logins.txt until the user deletes it.
 - Roles: web and concall connect as thesis_app, migrations as owner thesis, thesis_readonly for queries.

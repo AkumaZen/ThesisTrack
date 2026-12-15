@@ -29,7 +29,8 @@ and `backup/` (dump and row-count reports from the data move).
 1. Push to `master` (or Actions > Deploy > Run workflow).
 2. CI runs (`ci.yml`): type check, Vitest against a Postgres service, Python unittests, build.
 3. The three images are pushed to GHCR: `ghcr.io/akumazen/thesistrack-{web,concall,cron}:<commit sha>`.
-4. The `production` environment waits for an approval click.
+4. The deploy starts by itself; the `production` environment has no required reviewer, only the
+   `master` branch rule. To bring an approval click back, add a required reviewer to it.
 5. Over SSH as `deploy`: copy the files above, log in to GHCR, run `deploy.sh <sha>`:
    pull, start Postgres, `migrate` (applies new `web/drizzle/*.sql`), role setup
    (`scripts/db-roles.mjs`), `up -d`, then poll
@@ -62,7 +63,7 @@ connections, queries over 1 s logged, `pg_stat_statements` on).
    "Environment" below.
 4. GitHub: secrets and the `production` environment (below).
 5. First start without data: Actions > Deploy > Run workflow on `master`, tick
-   "First start only", approve. Then create your admin account:
+   "First start only". Then create your admin account:
    `./dc run --rm migrate node scripts/create-admin.mjs you@example.com Your.Name`
    (prints a temporary password once; you choose your own at first sign-in).
 
@@ -87,7 +88,7 @@ Not used any more: `VERCEL_*`, `NEON_DB_URL`, `CONCALL_SERVICE_URL` (the stack s
 ## GitHub settings
 
 Repository > Settings > Environments > New environment `production`:
-required reviewers = you; deployment branches = `master` only. Environment secrets:
+no required reviewers (deploys are automatic); deployment branches = `master` only. Environment secrets:
 
 | Secret | Value |
 | --- | --- |

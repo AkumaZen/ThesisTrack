@@ -1,7 +1,7 @@
 name: Deploy
 
 # Push to master: CI, then build and push the three images to GHCR tagged with the commit SHA,
-# then wait for approval in the "production" environment, then deploy to the VPS over SSH.
+# then deploy to the VPS over SSH without an approval click (the user's choice, 15 Dec 2026).
 # deploy/deploy.sh runs migrations, starts the new version, polls /api/health and rolls back to the
 # previous release when the new one never becomes healthy.
 # Run it by hand (Actions > Deploy > Run workflow) to redeploy master or to run the rollback drill.

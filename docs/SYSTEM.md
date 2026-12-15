@@ -98,7 +98,7 @@ Live code:
 | `web/_prod_*.mjs` | Production database tools that refuse any non-production host. |
 | `web/tests/` | Vitest integration tests, Playwright e2e (`tests/e2e`) and opt-in live tests (`tests/live`). |
 | `deploy/` | Production stack: compose file, Caddy, cron image, deploy and setup scripts, runbook (`deploy/README.md`). |
-| `.github/workflows/` | `ci.yml` (check, tests, build) and `deploy.yml` (images to GHCR, approval, deploy to the VPS). |
+| `.github/workflows/` | `ci.yml` (check, tests, build) and `deploy.yml` (images to GHCR, then an automatic deploy to the VPS). |
 | `services/concall/` | Python document downloader for the Master Tracker and Concalls (its own container in production). |
 | `research/` | Inputs and notes for the market cap universe and sector taxonomy (CSV, JSON, findings). |
 | `docs/` | This file, the user guide, Master Tracker notes and test reports. |
@@ -524,7 +524,7 @@ Template: `web/.env.example`. Local secrets live in `web/.env` and the root `.en
 
 - `npm run build` = `vite build` (adapter-node, output `web/build`); `npm start` runs it. Works on Windows too.
 - Images (built only on GitHub runners): `web/Dockerfile`, `services/concall/Dockerfile`, `deploy/cron/Dockerfile`, pushed to `ghcr.io/akumazen/thesistrack-{web,concall,cron}:<commit sha>`.
-- Deploy: pushing `master` runs `.github/workflows/deploy.yml`: CI, images, an approval click in the GitHub `production` environment, then `deploy/deploy.sh` on the VPS over SSH (pull, migrate, start, wait for `/api/health` to report the commit, roll back automatically otherwise). Full runbook, secrets and settings: `deploy/README.md`. Pushing to master needs explicit user approval.
+- Deploy: pushing `master` runs `.github/workflows/deploy.yml`: CI, images, then (no approval click) `deploy/deploy.sh` on the VPS over SSH (pull, migrate, start, wait for `/api/health` to report the commit, roll back automatically otherwise). Full runbook, secrets and settings: `deploy/README.md`. Pushing to master needs explicit user approval.
 
 ### 10.4 Scripts (`web/scripts/`)
 
