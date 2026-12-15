@@ -129,13 +129,15 @@ significant changes. Historical references, loaded only as relevant: `harness/me
 - Evidence (2026-10-24, local DB): guest/access/guestContext vitest 39 passed; `npm run check` 0 errors; Playwright guest walkthrough 41/41 at 390px with no guest console errors, 401/403 or 5xx; 0 live fetches blocked in the walkthrough (all routes served stored data). adapter-vercel build not run.
 - Master agent definition removed on user request; sessions run Opus directly, agents only when asked.
 
-## VPS migration (2026-12-14, merged to master 85b7349)
-- Built and on master: adapter-node, Docker stack in deploy/, cron container, migrate.mjs, ci.yml, deploy.yml.
-- Server ready: docker 29.1, compose 2.40, ufw 22/80/443, root key-only, user deploy with GitHub Actions key,
-  /opt/thesistrack/.env filled (ANTHROPIC_*, VAPID_SUBJECT empty on purpose: Web Push off until HTTPS).
-- First Deploy run 49346700212: CI, GHCR images, SSH, pull all OK; migrate refused the empty DB (by design), no app
-  started. Approval gate did NOT hold: user must save Required reviewers on GitHub env `production`.
-- Blocked: Neon project over its free quota (all connections refused, so the Vercel site is likely down too).
-  User chose to wait for the quota reset. /opt/thesistrack/neon.url (deploy, 600) holds the direct URL, ready.
-- After reset: deploy/scripts/restore-from-neon.sh <baseline> 85b7349 (check Neon has 0033-0037 first), rm neon.url,
-  re-run Deploy by hand with approval, verify login/theses/valuation/cron logs, rollback drill, shut down Vercel/Neon/cron-job.org.
+## VPS migration (live since Tue, 15 Dec 2026, master b9ab90e)
+- Live at https://thesistrack.unwavering.in (Let's Encrypt through Caddy, http redirects, /api/cron blocked).
+- Started on a fresh, empty database (migrations 0000 to 0038). Started once from the server with
+  `deploy.sh <sha> --allow-empty`, approved by the user, after GitHub runs 2 to 4 stopped at the empty database.
+  Run 4 had "Rollback drill" ticked instead of "First start only". Normal deploys go through GitHub;
+  the `production` approval gate was seen working on run 3.
+- Admins: rohit.negi@unwavering.in and siddhesh.dige@unwavering.in, both must set a password at first sign-in.
+  Temporary passwords are in /root/first-logins.txt until the user deletes it.
+- Roles: web and concall connect as thesis_app, migrations as owner thesis, thesis_readonly for queries.
+- Not done: rollback drill with a healthy previous release, Neon import (quota exceeded; it replaces VPS data, so it
+  needs explicit approval), Phase C (audit log, retention), epoch-ms columns to timestamptz, Web Push (VAPID_SUBJECT),
+  backups, shutdown of Vercel, Neon and cron-job.org, GitHub variable APP_URL.
