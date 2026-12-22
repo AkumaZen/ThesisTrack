@@ -430,10 +430,15 @@ Personal alerts (Web Push and Telegram):
 | Cron container `0 11 * * 1-5` UTC (16:30 IST), catch-ups `0 13 * * 1-5` (18:30), `0 15 * * 1-5` (20:30), `0 2 * * 2-6` (07:30 next morning) | `GET /api/cron/sector-rotation` (300 s; the catch-ups add `?run=` so each is its own cron entry) | Under the price lease: `warmAllSectors` (stalest first, every basket, watchlist and market cap universe symbol; history fetches stop after the 150 s `PRICE_BUDGET_MS`, the rest wait for the next run), then `refreshBreadth`, `appendDailyBreadth`, `runScanSnapshots`. A run with nothing stale costs one quote request per 50 symbols. Returns the price tally (`prices`) and `pricesMs`. |
 | Cron container `30 9 * * 1-5` UTC (15:00 IST) | `GET /api/cron/alerts` (120 s) | `runPriceChecks` (fair value crossings; skips outside market hours). |
 | Manual | `/api/cron/market-intel` | Extra top-up of the NSE feeds. |
-| Manual or script | `/api/cron/breadth-backfill?budget=&retry=1&rebuild=1` | One slice of the whole-market breadth backfill. |
+| Manual or script | `/api/cron/breadth-backfill?budget=&retry=1&rebuild=1` | One slice of the whole-market breadth backfill (it also runs by itself outside market hours, see below). |
 | Local dev only (production sets `DISABLE_BACKGROUND_JOBS=true`) | `startSectorRotationScheduler`, `startAlertScheduler`, `startIntradayPriceScheduler` in `hooks.server.ts` | Price refresh at 09:30, 12:30, 15:30, 16:30 IST (`refreshSlots.ts`); price checks every 10 minutes in market hours; intraday passes. Disabled with `DISABLE_BACKGROUND_JOBS=true`. |
 
-Intraday price passes (`server/intradayPrices.ts`): a new pass every 30 minutes from 09:15 to 15:30 IST on weekdays plus one settle pass after 16:00, worked in 15 s slices with a cursor in `app_meta`; a lease keeps it from overlapping the nightly job or a manual refresh.
+Intraday price passes (`server/intradayPrices.ts`): a new pass every 10 minutes from 09:15 to 15:30 IST on weekdays plus one settle pass after 16:00, worked in 15 s slices with a cursor in `app_meta`; a lease keeps it from overlapping the nightly job or a manual refresh.
+
+- History: from 16:15 to 09:00 and at weekends, when no pass is due, the same call loads one slice of the whole-market history (`runHistorySlice`) until nothing is missing. Failed symbols wait for the admin's Retry.
+- Copied figures: Angel One re-dates the last session's quote before the open, on holidays and for untraded stocks. `mergeQuote` refuses those (`isPreOpenQuote`, `isSameSession`), and the whole-market breadth skips them too.
+- Repair: a finished session in `market_breadth` with over 3% of stocks unchanged (`flatDaysOf`; normal is about 1%) is treated as copied. Each pass refetches those days for the affected stocks, last in the queue and inside the same history cap, until the day looks normal again.
+- Open pages: `GET /api/valuation/price-status` returns when prices and breadth last changed (`lastCompletedAt`, `lastBreadthAt`). The sector rotation pages and Breadth ask once a minute while visible (`livePrices.ts`) and reload their figures when it moved. A pass or nightly run in which Angel One answered nothing does not move the time.
 
 All schedules live in `deploy/cron/crontab` (UTC); the cron container calls `http://web:3000` directly and logs one line per call (`./dc logs cron` on the server). Caddy refuses `/api/cron/*` from outside.
 All cron endpoints return 503 when `CRON_SECRET` is not configured.

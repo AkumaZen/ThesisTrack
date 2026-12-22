@@ -79,7 +79,8 @@ describe('guestMayCallApi', () => {
 			'/api/valuation/valuations/TCS/history',
 			'/api/valuation/company/TCS',
 			'/api/valuation/company/TCS/price-chart',
-			'/api/valuation/compare'
+			'/api/valuation/compare',
+			'/api/valuation/price-status'
 		]) {
 			expect(guestMayCallApi(p, 'GET'), p).toBe(true);
 			expect(guestMayCallApi(p, 'HEAD'), p).toBe(true);

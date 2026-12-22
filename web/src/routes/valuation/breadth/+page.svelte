@@ -3,6 +3,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { advanceDeclineRatio, breadthRead, headlineBreadth, pct } from '$lib/valuation/breadth';
 	import { formatIst } from '$lib/valuation/livePass';
+	import { untrack } from 'svelte';
+	import { watchUpdates } from '$lib/valuation/livePrices';
 	import DmaBreadthChart from '$lib/valuation/components/DmaBreadthChart.svelte';
 	import type { PageData } from './$types';
 
@@ -28,6 +30,15 @@
 	let backfillMessage = $state<string | null>(null);
 	let confirmRebuild = $state(false);
 	const working = $derived(liveBusy || backfilling);
+
+	// New breadth on the server while the page is open: show it without a reload.
+	$effect(() =>
+		untrack(() =>
+			watchUpdates('breadthAt', data.breadthAt, () => {
+				if (!working) void invalidateAll();
+			})
+		)
+	);
 
 	async function post(url: string, body: unknown) {
 		const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -183,7 +194,7 @@
 		<DmaBreadthChart points={data.market.points} computedAt={data.market.status.computedAt} liveAsOf={data.liveMarketDay} />
 	{:else}
 		<p class="scan-note" data-testid="dma-empty">
-			The whole-market chart has no data yet.{isAdmin ? ' Use "Load market history" above.' : ' An admin has to load the price history first.'}
+			The whole-market chart has no data yet.{isAdmin ? ' Use "Load market history" above.' : ' The price history loads by itself after market hours; the chart appears when it is complete.'}
 		</p>
 	{/if}
 	{#if data.rows.length === 0}

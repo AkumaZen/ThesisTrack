@@ -7,7 +7,8 @@
 	import Pagination from '$lib/valuation/components/Pagination.svelte';
 	import { untrack } from 'svelte';
 	import { refreshSymbols } from '$lib/valuation/seriesRefresh';
-	import { fetchCard, peekCard } from '$lib/valuation/cardCache';
+	import { watchUpdates } from '$lib/valuation/livePrices';
+	import { dropCardsOlderThan, fetchCard, peekCard } from '$lib/valuation/cardCache';
 	import ViewResetButton from '$lib/valuation/components/ViewResetButton.svelte';
 	import { trackView, type ViewTracker } from '$lib/viewMemory.svelte';
 	import { emptyStrengthView, passesStrength } from '$lib/valuation/strength';
@@ -162,6 +163,22 @@
 			cancelled = true;
 		};
 	});
+
+	// New prices on the server while the page is open: the companies already shown and the summary follow.
+	$effect(() =>
+		untrack(() =>
+			watchUpdates('pricesAt', null, (at) => {
+				dropCardsOlderThan(at);
+				for (const s of data.symbols) if (companyData[s] !== undefined) void loadCompany(s);
+				const key = data.key;
+				fetchCard<SectorReturn>(summaryUrl(key))
+					.then((res) => {
+						if (res.status === 200 && res.body && key === data.key) summary = res.body;
+					})
+					.catch(() => {});
+			})
+		)
+	);
 
 	const summaryBadge = $derived(summary && summary !== 'error' ? rotationBadge(summary) : null);
 

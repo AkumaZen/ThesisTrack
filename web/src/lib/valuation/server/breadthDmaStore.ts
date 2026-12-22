@@ -1,6 +1,6 @@
-import { asc, count, sql } from 'drizzle-orm';
+import { asc, count, eq, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { breadthCloses, marketBreadthDma } from '$lib/server/db/valuationSchema';
+import { benchmarkSeriesCache, breadthCloses, marketBreadthDma } from '$lib/server/db/valuationSchema';
 import {
 	addSymbolDma,
 	candlesToSeries,
@@ -19,6 +19,7 @@ import {
 } from '../breadthDma';
 import { fetchDayQuotes, fetchScripCandles, type Candle } from './angelone';
 import { listBreadthUniverse } from './mcapUniverseStore';
+import { isPreOpenQuote } from './refreshMerge';
 
 /** Symbols fetched at once. The candles limiter (2 a second) is the real pace; a few in flight hide latency. */
 const CONCURRENCY = 3;
@@ -174,6 +175,13 @@ export async function runBreadthBackfill(
 	return { universe: universe.length, remaining, processed, ...counts, finished, aborted, ms: deps.now() - started, aggregate };
 }
 
+/** One background slice of the history backfill, or null when nothing is left to fetch (two small
+ *  reads). Failed symbols are left for the admin's Retry. */
+export async function runHistorySlice(budgetMs: number): Promise<BackfillResult | null> {
+	const [universe, statuses] = await Promise.all([realBackfillDeps.listUniverse(), realBackfillDeps.readStatuses()]);
+	return planBackfill(universe, statuses, false).length > 0 ? runBreadthBackfill({ budgetMs }) : null;
+}
+
 /** Marks every stored symbol stale so the next backfill refetches all of them (after missed sessions). */
 export async function markAllStale(): Promise<void> {
 	await db.update(breadthCloses).set({ status: 'stale' });
@@ -247,6 +255,9 @@ export interface DailyAppendResult {
 }
 
 interface AppendDeps {
+	now: () => Date;
+	/** Trading sessions from the stored Nifty 50, or null when unavailable. */
+	readSessions: () => Promise<Set<string> | null>;
 	readTips: () => Promise<StoredTip[]>;
 	fetchQuotes: (symbols: string[]) => Promise<{ quotes: Map<string, { date: string; ltp: number }> }>;
 	apply: (plan: { append: DailyChange[]; replace: DailyChange[]; stale: string[] }) => Promise<void>;
@@ -318,6 +329,14 @@ export async function applyBreadthQuotes(
 }
 
 const realAppendDeps: AppendDeps = {
+	now: () => new Date(),
+	async readSessions() {
+		const [row] = await db
+			.select({ dates: sql<string[]>`jsonb_path_query_array(${benchmarkSeriesCache.candles}, '$[*].date')` })
+			.from(benchmarkSeriesCache)
+			.where(eq(benchmarkSeriesCache.id, 'nifty50'));
+		return row?.dates?.length ? new Set(row.dates.map((d) => d.slice(0, 10))) : null;
+	},
 	readTips: readBreadthTips,
 	fetchQuotes: fetchDayQuotes,
 	apply: applyDailyPlan,
@@ -341,6 +360,12 @@ export async function appendDailyBreadth(overrides: Partial<AppendDeps> = {}): P
 		} catch {
 			failedBatches++;
 		}
+	}
+	// The feed re-dates the last session before the open and on holidays: only a day the Nifty 50 traded
+	// counts. A real session dropped here (the Nifty refresh failed) is picked up by the next run.
+	const sessions = await deps.readSessions().catch(() => null);
+	for (const [symbol, q] of quotes) {
+		if (isPreOpenQuote(q.iso, deps.now()) || (sessions && !sessions.has(q.iso))) quotes.delete(symbol);
 	}
 	const plan = planDailyAppend(tips, quotes);
 	await deps.apply(plan);

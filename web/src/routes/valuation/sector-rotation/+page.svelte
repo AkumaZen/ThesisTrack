@@ -13,6 +13,7 @@
 	import { untrack } from 'svelte';
 	import { refreshSector } from '$lib/valuation/seriesRefresh';
 	import { dropCardsOlderThan, fetchCard, peekCard } from '$lib/valuation/cardCache';
+	import { watchUpdates } from '$lib/valuation/livePrices';
 	import RefreshAllPanel from '$lib/valuation/components/RefreshAllPanel.svelte';
 	import SectorSearch from '$lib/valuation/components/SectorSearch.svelte';
 	import ViewResetButton from '$lib/valuation/components/ViewResetButton.svelte';
@@ -35,7 +36,9 @@
 			new Date(at).toLocaleDateString('en-CA', zone) === new Date().toLocaleDateString('en-CA', zone);
 		return sameDay ? time : `${new Date(at).toLocaleDateString('en-GB', { ...zone, day: 'numeric', month: 'short' })} ${time}`;
 	}
-	const updated = $derived(updatedLabel(data.pricesUpdatedAt));
+	// Moves on by itself while the page is open (see the watcher below).
+	let liveUpdatedAt = $state<number | null>(null);
+	const updated = $derived(updatedLabel(Math.max(liveUpdatedAt ?? 0, data.pricesUpdatedAt ?? 0) || null));
 
 	async function resetThisView() {
 		memory.reset();
@@ -222,6 +225,17 @@
 		);
 	}
 
+	// New prices on the server while the page is open: the cards follow, keeping their figures meanwhile.
+	$effect(() =>
+		untrack(() =>
+			watchUpdates('pricesAt', data.pricesUpdatedAt, (at) => {
+				liveUpdatedAt = at;
+				dropCardsOlderThan(at);
+				for (const m of data.majors) void loadMajor(m.key);
+			})
+		)
+	);
+
 	// Ask for every card not already in hand (cardCache.ts caps how many requests run at once).
 	$effect(() => {
 		const keys = data.majors.map((m) => m.key);
@@ -297,7 +311,7 @@
 		<details class="calm-disclosure no-print">
 			<summary>How this works</summary>
 			<p>
-				Figures come from prices stored on the server (refreshed automatically about every 30 minutes
+				Figures come from prices stored on the server (refreshed automatically about every 10 minutes
 				while the market is open and after each weekday's close, or press Refresh on a card).
 			</p>
 			<p>

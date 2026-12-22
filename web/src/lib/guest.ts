@@ -209,6 +209,7 @@ const GUEST_API_PREFIXES = [
 	'/api/valuation/sector-rotation',
 	'/api/valuation/sector-rotation-major',
 	'/api/valuation/sector-symbols',
+	'/api/valuation/price-status',
 	'/api/valuation/stage-scan',
 	'/api/valuation/alerts/unread-count'
 ];

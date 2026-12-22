@@ -1,7 +1,7 @@
 // Keeps stored prices fresh during the trading day without anyone pressing Refresh. The
 // every-minute cron (/api/cron/announcements) calls `runIntradaySlice`; each call works through a
 // bounded slice of one "pass" over every sector symbol (quote path of refreshBatch), and a cursor in
-// app_meta carries the pass over to the next minute until it completes. A new pass starts 30 minutes
+// app_meta carries the pass over to the next minute until it completes. A new pass starts 10 minutes
 // after the previous one started, from 09:15 to 15:30 IST on weekdays, plus one settle pass after
 // 16:00 IST so the day's last candle stops being provisional. The nightly job and manual Refresh
 // remain; a lease in app_meta keeps the passes from overlapping them.
@@ -11,6 +11,9 @@
 // breadth closes at once. When every symbol is done the pass still has two follow-up steps, the
 // scanner-universe breadth cards and the whole-market chart aggregate. They are kept in the pass
 // state, so a slice that runs out of time leaves them for the next minute's slice.
+//
+// Outside trading hours the same call loads the whole-market price history the breadth chart needs,
+// a slice a minute, until nothing is missing.
 import { eq, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { appMeta } from '$lib/server/db/valuationSchema';
@@ -19,13 +22,13 @@ import { passUniverse } from '../livePass';
 import { fetchDayQuotes } from './angelone';
 import { BATCH_SIZE, refreshBatch } from './batchRefresh';
 import { refreshBenchmarkCandles } from './benchmarkSeries';
-import { applyBreadthQuotes, readBreadthTips, recomputeBreadthDma } from './breadthDmaStore';
+import { applyBreadthQuotes, readBreadthTips, recomputeBreadthDma, runHistorySlice } from './breadthDmaStore';
 import { refreshBreadth } from './breadthStore';
 import { listBreadthUniverse } from './mcapUniverseStore';
-import { istClock } from './refreshMerge';
+import { istClock, NOT_A_SESSION } from './refreshMerge';
 import { getStageScanUniverse } from './stageScanUniverse';
 
-export const PASS_EVERY_MS = 30 * 60_000;
+export const PASS_EVERY_MS = 10 * 60_000;
 /** A call stops starting batches after this long (the cron has its own time limits). */
 export const SLICE_BUDGET_MS = 15_000;
 export const MAX_BATCHES_PER_SLICE = 10;
@@ -44,6 +47,9 @@ const LIVE_FROM = 9 * 60 + 15;
 const LIVE_UNTIL = 15 * 60 + 30;
 const SETTLE_FROM = 16 * 60;
 const SETTLE_UNTIL = 19 * 60;
+/** The history load stays clear of the trading day, the settle pass included. */
+const HISTORY_UNTIL = 9 * 60;
+const HISTORY_FROM_MINUTE = 16 * 60 + 15;
 
 export type PassKind = 'live' | 'settle';
 
@@ -54,20 +60,23 @@ export type BreadthStep = 'cards' | 'market';
 export interface PassState {
 	/** The pass being worked through, if any. `cursor` is the last symbol done. `todo` appears once
 	 *  every symbol is done: the breadth steps still to run (a later slice carries them on). */
-	current: { kind: PassKind; day: string; startedAt: number; cursor: string | null; todo?: BreadthStep[] } | null;
-	/** When the newest live pass started (the 30 minute cadence counts from it). */
+	current: { kind: PassKind; day: string; startedAt: number; cursor: string | null; quoted?: boolean; todo?: BreadthStep[] } | null;
+	/** When the newest live pass started (the 10 minute cadence counts from it). */
 	lastLiveStartedAt: number;
 	/** IST day of the newest settle pass start. */
 	lastSettleDay: string | null;
 	/** When the newest pass (or nightly run) finished: what users see as "Updated". */
 	lastCompletedAt: number | null;
+	/** When the breadth figures were last recomputed by a finished pass or nightly run. */
+	lastBreadthAt: number | null;
 }
 
 export const emptyState = (): PassState => ({
 	current: null,
 	lastLiveStartedAt: 0,
 	lastSettleDay: null,
-	lastCompletedAt: null
+	lastCompletedAt: null,
+	lastBreadthAt: null
 });
 
 /** Which pass kind the clock allows (weekdays only), ignoring what already ran. Holidays are not
@@ -79,6 +88,12 @@ export function windowKind(now: Date): PassKind | null {
 	if (ist.minutes >= LIVE_FROM && ist.minutes <= LIVE_UNTIL) return 'live';
 	if (ist.minutes >= SETTLE_FROM && ist.minutes < SETTLE_UNTIL) return 'settle';
 	return null;
+}
+
+/** Whether the whole-market history may load now: nights, early mornings and weekends. */
+export function historyWindow(now: Date): boolean {
+	const ist = istClock(now);
+	return ist.weekday === 0 || ist.weekday === 6 || ist.minutes < HISTORY_UNTIL || ist.minutes >= HISTORY_FROM_MINUTE;
 }
 
 /** What this call should do: carry on the current pass, start a new one, or nothing. */
@@ -118,10 +133,12 @@ export interface IntradayDeps {
 	refreshBreadthCards: () => Promise<unknown>;
 	/** Recomputes the whole-market DMA aggregate from the stored closes. */
 	recomputeBreadthMarket: () => Promise<unknown>;
+	/** One slice of the whole-market history load, or null when nothing is missing. */
+	loadHistory: (budgetMs: number) => Promise<{ processed: number; remaining: number; aborted: string | null } | null>;
 }
 
 export interface SliceSummary {
-	status: 'idle' | 'busy' | 'running' | 'completed' | 'error';
+	status: 'idle' | 'busy' | 'running' | 'completed' | 'history' | 'error';
 	kind?: PassKind;
 	batches: number;
 	symbols: number;
@@ -172,7 +189,8 @@ const realDeps: IntradayDeps = {
 	readBreadthTips,
 	applyBreadthQuotes,
 	refreshBreadthCards: refreshBreadth,
-	recomputeBreadthMarket: () => recomputeBreadthDma()
+	recomputeBreadthMarket: () => recomputeBreadthDma(),
+	loadHistory: runHistorySlice
 };
 
 export interface LiveBatchContext {
@@ -185,6 +203,8 @@ export interface LiveBatchContext {
 }
 
 export interface LiveBatchResult {
+	/** Angel One answered: at least one symbol got a live figure. */
+	quoted: boolean;
 	appended: number;
 	deferred: number;
 	failed: number;
@@ -213,7 +233,7 @@ export async function refreshLiveBatch(
 	ctx: LiveBatchContext,
 	deps: Pick<IntradayDeps, 'fetchQuotes' | 'refreshBatch' | 'applyBreadthQuotes'> = realDeps
 ): Promise<LiveBatchResult> {
-	const out: LiveBatchResult = { appended: 0, deferred: 0, failed: 0, fullFetches: 0, breadthApplied: 0, breadthError: false };
+	const out: LiveBatchResult = { quoted: false, appended: 0, deferred: 0, failed: 0, fullFetches: 0, breadthApplied: 0, breadthError: false };
 	let quoted: Awaited<ReturnType<typeof fetchDayQuotes>> | null = null;
 	try {
 		quoted = await deps.fetchQuotes(batch);
@@ -221,6 +241,11 @@ export async function refreshLiveBatch(
 		quoted = null;
 	}
 
+	out.quoted = (quoted?.quotes.size ?? 0) > 0;
+
+	// Symbols whose quote only repeats the last session (a holiday, or no trade yet today).
+	const repeats = new Set<string>();
+	let judged = 0;
 	const cacheSymbols = batch.filter((s) => ctx.cache.has(s));
 	if (cacheSymbols.length > 0) {
 		const shared = quoted;
@@ -245,11 +270,14 @@ export async function refreshLiveBatch(
 			if (x.outcome === 'appended') out.appended++;
 			else if (x.outcome === 'deferred') out.deferred++;
 			else if (x.outcome === 'failed') out.failed++;
+			if (x.outcome === 'appended' || x.outcome === 'unchanged') judged++;
+			if (x.reason === NOT_A_SESSION) repeats.add(x.symbol);
 		}
 	}
 
-	if (quoted) {
-		const breadthSymbols = batch.filter((s) => ctx.breadth.has(s));
+	// Mostly repeats means the market is shut: no breadth close for the day, whatever the feed says.
+	if (quoted && repeats.size * 2 <= judged) {
+		const breadthSymbols = batch.filter((s) => ctx.breadth.has(s) && !repeats.has(s));
 		if (breadthSymbols.length > 0) {
 			try {
 				const r = await deps.applyBreadthQuotes(breadthSymbols, quoted.quotes, ctx.tips);
@@ -274,6 +302,18 @@ export async function readPassState(deps: Pick<IntradayDeps, 'getMeta'> = realDe
 /** When prices were last brought up to date by a completed pass or nightly run (ms), or null. */
 export async function getPricesUpdatedAt(): Promise<number | null> {
 	return (await readPassState()).lastCompletedAt;
+}
+
+/** When prices and breadth last changed on the server: what an open page compares against. */
+export async function getUpdateTimes(): Promise<{ pricesAt: number | null; breadthAt: number | null }> {
+	const s = await readPassState();
+	return { pricesAt: s.lastCompletedAt, breadthAt: s.lastBreadthAt };
+}
+
+/** The nightly run recomputed breadth. */
+export async function markBreadthUpdated(deps: Pick<IntradayDeps, 'getMeta' | 'setMeta' | 'now'> = realDeps) {
+	const state = await readPassState(deps);
+	await deps.setMeta(STATE_KEY, JSON.stringify({ ...state, lastBreadthAt: deps.now().getTime() }));
 }
 
 /** The nightly run finished: record it so the page's "Updated" time reflects it too. */
@@ -331,13 +371,20 @@ export async function runIntradaySlice(
 		const now = deps.now();
 		const state = await readPassState(deps);
 		const plan = decide(state, now);
-		if (plan.action === 'idle') return done({});
+		const history = plan.action === 'idle' && historyWindow(now);
+		if (plan.action === 'idle' && !history) return done({});
 
 		const manualUntil = Number(await deps.getMeta(MANUAL_KEY)) || 0;
 		if (manualUntil > now.getTime() || !(await deps.acquire(LEASE_KEY, now.getTime(), now.getTime() + LEASE_MS))) {
 			return done({ status: 'busy' });
 		}
 		held = true;
+
+		if (history) {
+			const r = await deps.loadHistory(budgetMs);
+			if (!r) return done({});
+			return done({ status: 'history', symbols: r.processed, error: r.aborted ?? undefined });
+		}
 
 		const day = istClock(now).day;
 		let cur = state.current;
@@ -366,6 +413,7 @@ export async function runIntradaySlice(
 					out.failed += r.failed;
 					out.breadthApplied += r.breadthApplied;
 					if (r.breadthError) out.breadthErrors++;
+					if (r.quoted) cur.quoted = true;
 				} catch (e) {
 					// Skip past the batch rather than wedge on it; the next pass tries it again.
 					error = e instanceof Error ? e.message : String(e);
@@ -376,8 +424,8 @@ export async function runIntradaySlice(
 				remaining = remaining.slice(batch.length);
 			}
 			if (remaining.length === 0) {
-				// Prices are in: stamp them. The breadth steps follow here if time allows, else next slice.
-				state.lastCompletedAt = deps.now().getTime();
+				// Prices are in: stamp them, unless Angel One answered nothing in the whole pass. The breadth steps follow here if time allows, else next slice.
+				if (cur.quoted) state.lastCompletedAt = deps.now().getTime();
 				cur.todo = ['cards', 'market'];
 			}
 		}
@@ -399,6 +447,7 @@ export async function runIntradaySlice(
 		if (cur.todo) out.stepsLeft = [...cur.todo];
 
 		const completed = cur.todo != null && cur.todo.length === 0;
+		if (completed && cur.quoted) state.lastBreadthAt = deps.now().getTime();
 		state.current = completed ? null : cur;
 		await deps.setMeta(STATE_KEY, JSON.stringify(state));
 		return done({ status: completed ? 'completed' : 'running', cursor: cur.cursor, error });

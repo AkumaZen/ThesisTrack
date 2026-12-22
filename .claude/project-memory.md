@@ -147,6 +147,14 @@ Updated 2026-12-14. Single continuity record, kept by the main session. Historic
   The user's 25 Oct choice was the `'*'` row (all companies). Adding it is a production write and needs a yes.
 - Guest sign-in fix (2d96f91) is live and checked: /login is open to guests, all three Sign in links open the form.
 
+## Prices update by themselves (user's request, 22 Dec 2026)
+- Users must never have to press Refresh or load anything. Passes run every 10 minutes in market hours, whole-market
+  history loads itself after hours, and open sector rotation and Breadth pages follow within a minute (docs/SYSTEM.md 8).
+- 21 Dec 2026 was stored as a copy of 18 Dec (1,703 of 1,776 stocks unchanged). StockScans shows different real closes.
+  How the copy got in was not proven; a re-dated Angel One quote is the likely cause and is now refused, and the
+  repair refetches such days.
+- About 30 companies still have no Angel One match (10 BSE codes, 20 tickers), so they show no price.
+
 ## Operating plan for Claude (user's document, Phases 1 to 3 approved 15 Dec 2026)
 - Phase 1 done: rules and two gates in CLAUDE.md, PRODUCT.md and DESIGN.md corrected, project skills allowed in git.
 - Phase 2 done: .claude/quality-standards.md, feature-decisions.md, feature-opportunities.md (3 unresearched ideas).

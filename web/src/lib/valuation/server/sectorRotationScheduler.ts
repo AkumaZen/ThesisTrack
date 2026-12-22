@@ -111,7 +111,7 @@ export async function warmAllSectors(options: { deadline?: number } = {}) {
 
 	// Fifty at a time: one quote request brings the symbols that are a session behind up to date;
 	// the rest (new, or a longer gap) are fetched in full. A failed batch must not stop the others.
-	const tally = { batches: 0, appended: 0, history: 0, deferred: 0, failed: 0 };
+	const tally = { batches: 0, appended: 0, history: 0, updated: 0, deferred: 0, failed: 0 };
 	const batches = chunk(queue, BATCH_SIZE);
 	for (const batch of batches) {
 		if (deadline !== undefined && Date.now() >= deadline) {
@@ -123,6 +123,7 @@ export async function warmAllSectors(options: { deadline?: number } = {}) {
 			const summary = await refreshBatch(batch, {}, { deadline });
 			tally.history += summary.fullFetches;
 			for (const r of summary.results) {
+				if (r.outcome === 'appended' || r.outcome === 'full' || r.outcome === 'unchanged') tally.updated++;
 				if (r.outcome === 'appended') tally.appended++;
 				else if (r.outcome === 'deferred') tally.deferred++;
 				else if (r.outcome === 'failed') {
@@ -169,8 +170,8 @@ export function startSectorRotationScheduler() {
 			holdPriceLease()
 				.then(async (release) => {
 					try {
-						await warmAllSectors();
-						await markPricesUpdated().catch(() => {});
+						const r = await warmAllSectors();
+						if (r.updated > 0) await markPricesUpdated().catch(() => {});
 					} finally {
 						await release();
 					}

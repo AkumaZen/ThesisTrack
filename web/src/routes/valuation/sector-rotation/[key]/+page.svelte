@@ -11,7 +11,8 @@
 	import CardsLoading from '$lib/valuation/components/CardsLoading.svelte';
 	import { untrack } from 'svelte';
 	import { refreshSector } from '$lib/valuation/seriesRefresh';
-	import { fetchCard, peekCard } from '$lib/valuation/cardCache';
+	import { watchUpdates } from '$lib/valuation/livePrices';
+	import { dropCardsOlderThan, fetchCard, peekCard } from '$lib/valuation/cardCache';
 	import ViewResetButton from '$lib/valuation/components/ViewResetButton.svelte';
 	import { trackView, type ViewTracker } from '$lib/viewMemory.svelte';
 	import { saveDefaultCardMetrics } from '$lib/valuation/viewReset';
@@ -124,6 +125,16 @@
 		refreshing[key] = null;
 	}
 
+	// New prices on the server while the page is open: the cards follow, keeping their figures meanwhile.
+	$effect(() =>
+		untrack(() =>
+			watchUpdates('pricesAt', null, (at) => {
+				dropCardsOlderThan(at);
+				for (const s of data.subsectors) void loadSector(s.key);
+			})
+		)
+	);
+
 	// Ask for every card not already in hand (cardCache.ts caps how many requests run at once),
 	// again when the page moves to another sector.
 	$effect(() => {
@@ -205,8 +216,8 @@
 		<details class="calm-disclosure no-print">
 			<summary>How this works</summary>
 			<p>
-				Figures come from prices stored on the server (refreshed automatically after each weekday's
-				close, or press Refresh on a card).
+				Figures come from prices stored on the server (refreshed automatically about every 10 minutes
+				while the market is open and after each weekday's close, or press Refresh on a card).
 			</p>
 		</details>
 	</div>

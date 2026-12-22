@@ -4,6 +4,7 @@ vi.mock('$lib/server/db', () => ({ db: {} }));
 
 import {
 	decide,
+	historyWindow,
 	emptyState,
 	refreshLiveBatch,
 	runIntradaySlice,
@@ -245,14 +246,79 @@ describe('decide', () => {
 		expect(decide(cur('live'), ist('15:40')).action).toBe('idle');
 	});
 
-	it('starts a live pass 30 minutes after the last, never at the weekend', () => {
-		expect(decide({ ...emptyState(), lastLiveStartedAt: ist('12:35').getTime() }, ist('13:00')).action).toBe('idle');
-		expect(decide({ ...emptyState(), lastLiveStartedAt: ist('12:30').getTime() }, ist('13:00')).action).toBe('start');
+	it('starts a live pass 10 minutes after the last, never at the weekend', () => {
+		expect(decide({ ...emptyState(), lastLiveStartedAt: ist('12:55').getTime() }, ist('13:00')).action).toBe('idle');
+		expect(decide({ ...emptyState(), lastLiveStartedAt: ist('12:50').getTime() }, ist('13:00')).action).toBe('start');
 		expect(decide(emptyState(), ist('13:00', '2026-10-24')).action).toBe('idle');
 	});
 
 	it('starts one settle pass after 16:00', () => {
 		expect(decide(emptyState(), ist('16:05'))).toEqual({ action: 'start', kind: 'settle' });
 		expect(decide({ ...emptyState(), lastSettleDay: '2026-10-27' }, ist('16:05')).action).toBe('idle');
+	});
+});
+
+describe('history load outside trading hours', () => {
+	const settled = { ...emptyState(), lastSettleDay: '2026-10-27' };
+
+	it('is open at night, early morning and weekends, never around the session', () => {
+		for (const t of ['00:30', '08:59', '16:15', '23:00']) expect(historyWindow(ist(t)), t).toBe(true);
+		for (const t of ['09:00', '12:00', '15:45', '16:14']) expect(historyWindow(ist(t)), t).toBe(false);
+		expect(historyWindow(ist('12:00', '2026-10-24'))).toBe(true);
+	});
+
+	it('works a slice when no pass is due, and stays idle once nothing is missing', async () => {
+		const s = setup({ at: '20:00', state: settled });
+		const loadHistory = vi.fn(async () => ({ processed: 30, remaining: 5, aborted: null }) as never);
+		expect(await runIntradaySlice({ ...s.deps, loadHistory })).toMatchObject({ status: 'history', symbols: 30 });
+		expect((await runIntradaySlice({ ...s.deps, loadHistory: async () => null })).status).toBe('idle');
+		expect(s.quoted).toEqual([]);
+	});
+
+	it('never runs in market hours', async () => {
+		const s = setup({ at: '13:00', state: { ...emptyState(), lastLiveStartedAt: ist('12:55').getTime() } });
+		const loadHistory = vi.fn();
+		expect((await runIntradaySlice({ ...s.deps, loadHistory })).status).toBe('idle');
+		expect(loadHistory).not.toHaveBeenCalled();
+	});
+});
+
+describe('what an open page is told', () => {
+	it('stamps prices and breadth when a pass finishes', async () => {
+		const s = setup();
+		await runIntradaySlice(s.deps);
+		expect(s.state()).toMatchObject({ lastCompletedAt: ist('13:00').getTime(), lastBreadthAt: ist('13:00').getTime() });
+	});
+
+	it('does not claim new prices when Angel One answered nothing', async () => {
+		const s = setup();
+		s.deps.fetchQuotes = async () => {
+			throw new Error('invalid key');
+		};
+		await runIntradaySlice(s.deps);
+		expect(s.state()).toMatchObject({ lastCompletedAt: null, lastBreadthAt: null });
+	});
+});
+
+describe('a market holiday', () => {
+	const run = async (reasons: Record<string, string | undefined>) => {
+		const s = setup();
+		const names = Object.keys(reasons);
+		const r = await refreshLiveBatch(names, { cache: new Set(names), breadth: new Set(names), tips: [] }, {
+			fetchQuotes: s.deps.fetchQuotes!,
+			applyBreadthQuotes: s.deps.applyBreadthQuotes!,
+			refreshBatch: (async () => ({
+				results: names.map((symbol) => ({ symbol, outcome: reasons[symbol] ? 'unchanged' : 'appended', reason: reasons[symbol] })),
+				quoteCalls: 0,
+				fullFetches: 0
+			})) as unknown as IntradayDeps['refreshBatch']
+		});
+		return { r, applied: s.applied };
+	};
+	it('adds no breadth close when most quotes repeat the last session', async () => {
+		expect((await run({ A: 'not-a-session', B: 'not-a-session', C: undefined })).applied).toEqual([]);
+	});
+	it('leaves out only the stock that has not traded yet on a normal day', async () => {
+		expect((await run({ A: 'not-a-session', B: undefined, C: undefined })).applied).toEqual([['B', 'C']]);
 	});
 });

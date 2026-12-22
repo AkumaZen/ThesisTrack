@@ -3,6 +3,7 @@ import type { Candle, DayQuote } from './angelone';
 import {
 	chunk,
 	classifyGap,
+	flatCandleIndex,
 	gapFillDays,
 	isProvisionalQuote,
 	mergeGapFill,
@@ -231,5 +232,43 @@ describe('gap fill', () => {
 			kind: 'full',
 			reason: 'corporate-action'
 		});
+	});
+});
+
+describe('a quote that only repeats the last session under a later date', () => {
+	// HDFC Bank, December 2026: Monday the 21st closed at 868.45, Friday the 18th at 876.45.
+	const stored = [
+		candle('2026-12-17', 877.5),
+		candle('2026-12-18', 876.45),
+		candle('2026-12-21', 868.45, { open: 875, high: 877, low: 866 })
+	];
+	const monday = { open: 875, high: 877, low: 866, ltp: 868.45, prevClose: 876.45 };
+	const repeat = { kind: 'unchanged', reason: 'not-a-session' };
+
+	it('is refused before the open: the real Monday close stays', () => {
+		expect(mergeQuote(stored, quote('2026-12-22', monday), new Date('2026-12-22T07:30:00+05:30'))).toEqual(repeat);
+	});
+	it('is refused during the day too, as on a holiday', () => {
+		expect(mergeQuote(stored, quote('2026-12-22', monday), new Date('2026-12-22T11:00:00+05:30'))).toEqual(repeat);
+	});
+	it('is refused for a stock with no trade yet today', () => {
+		const q = quote('2026-12-22', { open: 0, high: 0, low: 0, ltp: 868.45, prevClose: 868.45, volume: 0 });
+		expect(mergeQuote(stored, q, new Date('2026-12-22T09:20:00+05:30'))).toEqual(repeat);
+	});
+	it('still appends the real next session', () => {
+		const q = quote('2026-12-22', { open: 868, high: 870, low: 862, ltp: 864.7, prevClose: 868.45 });
+		const r = mergeQuote(stored, q, new Date('2026-12-22T11:00:00+05:30'));
+		expect(r.kind === 'appended' && r.candles.slice(-2).map((c) => c.close)).toEqual([868.45, 864.7]);
+	});
+	it('still appends after two equal closes when the day itself differs', () => {
+		const flat = [candle('2026-12-18', 100), candle('2026-12-21', 100)];
+		const q = quote('2026-12-22', { open: 100, high: 103, low: 99, ltp: 102, prevClose: 100 });
+		expect(mergeQuote(flat, q, new Date('2026-12-22T11:00:00+05:30')).kind).toBe('appended');
+	});
+	it('finds the copied close on a bad day only', () => {
+		const bad = [candle('2026-12-17', 5), candle('2026-12-18', 5), candle('2026-12-21', 5), candle('2026-12-22', 6)];
+		expect(flatCandleIndex(bad, new Set(['2026-12-21']))).toBe(2);
+		expect(flatCandleIndex(bad, new Set(['2026-12-22']))).toBe(-1);
+		expect(flatCandleIndex(bad, new Set())).toBe(-1);
 	});
 });

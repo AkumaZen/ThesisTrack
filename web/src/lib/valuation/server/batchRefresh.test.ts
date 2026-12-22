@@ -4,7 +4,7 @@ vi.mock('$lib/server/db', () => ({ db: {} }));
 vi.mock('./companyGrowthSeries', () => ({ refreshCompanySeries: vi.fn() }));
 
 import type { Candle, DayQuote } from './angelone';
-import { FULL_REFRESH_CONCURRENCY, refreshBatch } from './batchRefresh';
+import { flatDaysOf, FULL_REFRESH_CONCURRENCY, refreshBatch } from './batchRefresh';
 
 const candle = (day: string, close: number): Candle => ({
 	date: `${day}T00:00:00+05:30`,
@@ -283,5 +283,39 @@ describe('refreshBatch', () => {
 		expect(r.results[4]).toMatchObject({ outcome: 'failed', reason: 'bad' });
 		expect(r.results.filter((x) => x.outcome === 'full')).toHaveLength(9);
 		expect(r.fullFetches).toBe(10);
+	});
+});
+
+describe('repairing a day of copied closes', () => {
+	const now = new Date('2026-12-23T06:00:00Z'); // 11:30 IST
+	const stored = [candle('2026-12-18', 876.45), candle('2026-12-21', 876.45), candle('2026-12-22', 864.7)];
+	const live = quote('HDFCBANK', '2026-12-23', { open: 865, high: 868, low: 860, ltp: 866, prevClose: 864.7 });
+	const history = [candle('2026-12-18', 876.45), candle('2026-12-21', 868.45), candle('2026-12-22', 864.7)];
+	const run = (recent: Candle[], options = {}) => {
+		const s = setup({ stored: { HDFCBANK: stored }, quotes: { HDFCBANK: live }, now, recent: async () => recent });
+		const deps = { ...s.deps, readFlatDays: async () => new Set(['2026-12-21']) };
+		return refreshBatch(['HDFCBANK'], deps, options).then((r) => ({ r, s }));
+	};
+
+	it('fetches the real close and keeps the live price on top', async () => {
+		const { r, s } = await run(history);
+		expect(s.writes.at(-1)![0].candles.map((c) => c.close)).toEqual([876.45, 868.45, 864.7, 866]);
+		expect(r.results[0]).toMatchObject({ outcome: 'appended', reason: 'repaired' });
+		expect(s.fullRefresh).not.toHaveBeenCalled();
+	});
+	it('waits for a later pass when the cap is used up, with the live price already stored', async () => {
+		const { r, s } = await run(history, { maxFull: 0 });
+		expect(r.results[0].outcome).toBe('appended');
+		expect(s.fetchRecent).not.toHaveBeenCalled();
+	});
+	it('never shortens a series when the history stops early', async () => {
+		const { s } = await run(history.slice(0, 1));
+		expect(s.writes).toHaveLength(1);
+	});
+	it('spots the bad day from the breadth rows, and lets it go once repaired', () => {
+		const row = (asOf: string, unchanged: number) => ({ asOf, total: 1776, unchanged });
+		expect([...flatDaysOf([row('2026-12-18', 17), row('2026-12-21', 1703)], '2026-12-22')]).toEqual(['2026-12-21']);
+		expect(flatDaysOf([row('2026-12-21', 20)], '2026-12-22').size).toBe(0);
+		expect(flatDaysOf([row('2026-12-22', 1703)], '2026-12-22').size).toBe(0);
 	});
 });

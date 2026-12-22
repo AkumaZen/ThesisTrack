@@ -12,8 +12,15 @@ export const CORPORATE_ACTION_JUMP = 0.2;
  *  the official close settle a little after 15:30). */
 const SETTLED_AT_IST_MINUTES = 16 * 60;
 
+/** The quote endpoint re-dates the last session's figures: before the open, on holidays and for a
+ *  stock that has not traded yet. Such a quote must never become a candle of its own. */
+export const NOT_A_SESSION = 'not-a-session';
+/** Trading starts at 09:15 IST; a quote dated today before that still carries the last session. */
+const OPEN_AT_IST_MINUTES = 9 * 60 + 15;
+
 export type MergeResult =
-	| { kind: 'unchanged' }
+	/** `reason` is set when the quote was not a new session at all (see `isSameSession`). */
+	| { kind: 'unchanged'; reason?: typeof NOT_A_SESSION }
 	| { kind: 'appended'; candles: Candle[] }
 	| { kind: 'full'; reason: 'empty' | 'gap' | 'corporate-action' };
 
@@ -86,6 +93,25 @@ export function isProvisionalQuote(quoteDay: string, now: Date): boolean {
 	return quoteDay === ist.day && ist.weekday >= 1 && ist.weekday <= 5 && ist.minutes < SETTLED_AT_IST_MINUTES;
 }
 
+/** A quote stamped with today's date before today's session has opened. */
+export function isPreOpenQuote(quoteDay: string, now: Date): boolean {
+	const ist = istClock(now);
+	return quoteDay === ist.day && ist.minutes < OPEN_AT_IST_MINUTES;
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) <= Math.abs(b) * 0.0005;
+
+/** Whether the quote repeats the session already stored as `last` under a later date (a holiday, or
+ *  a stock with no trade yet today). A real new session names `last`'s close as its previous close; a
+ *  repeat still names the close before that one, and has the same open. */
+export function isSameSession(last: Candle, before: Candle | undefined, q: DayQuote): boolean {
+	if (!(q.open > 0) && !(q.volume > 0)) return true;
+	if (!before || !near(q.open, last.open) || !near(q.prevClose, before.close)) return false;
+	if (!near(last.close, before.close)) return true;
+	// Two equal closes in a row: the previous close cannot tell them apart, the whole candle must match.
+	return near(q.ltp, last.close) && near(q.high, last.high) && near(q.low, last.low) && q.volume === last.volume;
+}
+
 function jumped(reference: number, next: number): boolean {
 	return reference > 0 && next > 0 && Math.abs(next - reference) / reference > CORPORATE_ACTION_JUMP;
 }
@@ -118,6 +144,7 @@ export function mergeQuote(
 	// weekend (a re-dated copy of Friday's figures). That is never a session: do not store it.
 	if (isWeekend(q.date)) return { kind: 'unchanged' };
 	const lastDay = candleDay(last);
+	if (lastDay < q.date && isPreOpenQuote(q.date, now)) return { kind: 'unchanged', reason: NOT_A_SESSION };
 	const gap = classifyGap(lastDay, q.date, calendar);
 	if (gap === 'gap') return { kind: 'full', reason: 'gap' };
 
@@ -135,6 +162,8 @@ export function mergeQuote(
 		}
 		return { kind: 'appended', candles: [...stored.slice(0, -1), quoteToCandle(q, suffix, provisional)] };
 	}
+
+	if (isSameSession(last, stored.at(-2), q)) return { kind: 'unchanged', reason: NOT_A_SESSION };
 
 	// Append: the quote's session is the one after the last stored candle.
 	if (jumped(last.close, q.open) || jumped(last.close, q.prevClose)) {
@@ -206,6 +235,13 @@ export function mergeGapFill(stored: Candle[], fetched: Candle[], now: Date = ne
 	const keepFrom = ymd(cutoff);
 	const candles = [...stored.slice(0, -1), restamp(overlap), ...added.map(restamp)].filter((c) => candleDay(c) >= keepFrom);
 	return { kind: 'appended', candles };
+}
+
+/** Index of the first candle whose close only repeats the one before it on a day known to be bad
+ *  (`flatDays`, see `readFlatDays`), or -1. The first candle is never one: it has nothing to repeat. */
+export function flatCandleIndex(stored: Candle[], flatDays: ReadonlySet<string>): number {
+	if (flatDays.size === 0) return -1;
+	return stored.findIndex((c, i) => i > 0 && flatDays.has(candleDay(c)) && c.close === stored[i - 1].close);
 }
 
 /** Splits a list into runs of at most `size`. */

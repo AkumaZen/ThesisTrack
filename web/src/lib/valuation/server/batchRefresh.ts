@@ -1,9 +1,9 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { benchmarkSeriesCache, companyGrowthSeriesCache } from '$lib/server/db/valuationSchema';
+import { benchmarkSeriesCache, companyGrowthSeriesCache, marketBreadth } from '$lib/server/db/valuationSchema';
 import { fetchDailyCandles, fetchDayQuotes, QUOTE_MAX_TOKENS, type Candle, type DayQuote } from './angelone';
 import { refreshCompanySeries } from './companyGrowthSeries';
-import { candleDay, gapFillDays, mergeGapFill, mergeQuote, type SessionCalendar } from './refreshMerge';
+import { candleDay, flatCandleIndex, gapFillDays, istClock, mergeGapFill, mergeQuote, type SessionCalendar } from './refreshMerge';
 
 /** Full history refetches in flight at once inside one batch. candlesLimiter still enforces the
  *  Angel One caps per process; this only hides the network latency between calls. */
@@ -38,7 +38,23 @@ interface Deps {
 	fetchRecent: (symbol: string, days: number) => Promise<Candle[] | null>;
 	/** Trading sessions from the stored Nifty 50, or null when unavailable. */
 	readCalendar: () => Promise<SessionCalendar | null>;
+	/** Recent sessions on which far too many stocks repeat the close before (see `flatDaysOf`). */
+	readFlatDays: () => Promise<Set<string>>;
 	now: () => Date;
+}
+
+/** Sessions checked for repeated closes, and the share of unchanged stocks that gives them away. On a
+ *  normal day about 1% of stocks close exactly where they did the day before. */
+const FLAT_DAYS_CHECKED = 10;
+const FLAT_SHARE = 0.03;
+const FLAT_MIN_STOCKS = 500;
+
+/** The finished sessions whose stored closes are mostly copies of the session before. Their stocks are
+ *  fetched again; breadth is recomputed after every pass, so a repaired day drops off this list. */
+export function flatDaysOf(rows: { asOf: string; total: number; unchanged: number }[], today: string): Set<string> {
+	return new Set(
+		rows.filter((r) => r.asOf < today && r.total >= FLAT_MIN_STOCKS && r.unchanged / r.total > FLAT_SHARE).map((r) => r.asOf)
+	);
 }
 
 const realDeps: Deps = {
@@ -74,6 +90,14 @@ const realDeps: Deps = {
 			return null;
 		}
 	},
+	async readFlatDays() {
+		const rows = await db
+			.select({ asOf: marketBreadth.asOf, total: marketBreadth.total, unchanged: marketBreadth.unchanged })
+			.from(marketBreadth)
+			.orderBy(desc(marketBreadth.asOf))
+			.limit(FLAT_DAYS_CHECKED);
+		return flatDaysOf(rows, istClock(new Date()).day);
+	},
 	now: () => new Date()
 };
 
@@ -99,6 +123,8 @@ export async function refreshBatch(
 	const stored = await deps.readSeries(wanted);
 	// One read per batch; a failure just means the weekday rule applies.
 	const calendar = await deps.readCalendar().catch(() => null);
+	const flatDays = await deps.readFlatDays().catch(() => new Set<string>());
+	const quotes = new Map<string, DayQuote>();
 	const withSeries = wanted.filter((s) => (stored.get(s)?.length ?? 0) > 0);
 	for (const s of wanted) if (!withSeries.includes(s)) needFull.set(s, 'no stored series');
 
@@ -120,12 +146,13 @@ export async function refreshBatch(
 					continue;
 				}
 				const q = quoted.quotes.get(s);
-				if (!q) {
+				if (q) quotes.set(s, q);
+				else {
 					needFull.set(s, 'no quote');
 					continue;
 				}
 				const merged = mergeQuote(stored.get(s)!, q, deps.now(), calendar);
-				if (merged.kind === 'unchanged') outcomes.set(s, { symbol: s, outcome: 'unchanged' });
+				if (merged.kind === 'unchanged') outcomes.set(s, { symbol: s, outcome: 'unchanged', reason: merged.reason });
 				else if (merged.kind === 'full') needFull.set(s, merged.reason);
 				else {
 					writes.push({ symbol: s, candles: merged.candles });
@@ -141,8 +168,14 @@ export async function refreshBatch(
 		}
 	}
 
+	// A copied close on a bad day is repaired after everything more urgent (it shares the same cap).
+	for (const s of withSeries) {
+		if (!needFull.has(s) && quotes.has(s) && flatCandleIndex(stored.get(s)!, flatDays) > 0) needFull.set(s, 'flat');
+	}
+
 	const queue = [...needFull];
 	for (const [symbol] of queue.splice(options.maxFull ?? queue.length)) {
+		if (needFull.get(symbol) === 'flat') continue; // today's price is already in
 		outcomes.set(symbol, { symbol, outcome: 'deferred', reason: needFull.get(symbol) });
 	}
 	let fullFetches = 0;
@@ -173,14 +206,36 @@ export async function refreshBatch(
 		outcomes.set(symbol, { symbol, outcome: 'appended', reason: 'gap filled' });
 		return true;
 	};
+	// Refetches the days from the copied close on, then puts the live quote back on top.
+	const repairFlat = async (symbol: string) => {
+		const series = stored.get(symbol)!;
+		const kept = series.slice(0, flatCandleIndex(series, flatDays));
+		const days = gapFillDays(candleDay(kept.at(-1)!), deps.now());
+		if (days === null) return full(symbol, 'flat');
+		fullFetches++;
+		const fetched = await deps.fetchRecent(symbol, days);
+		if (!fetched?.length) return;
+		const merged = mergeGapFill(kept, fetched, deps.now());
+		if (merged.kind === 'full') return full(symbol, merged.reason);
+		const live = mergeQuote(merged.candles, quotes.get(symbol)!, deps.now(), calendar);
+		// The history does not reach the newest stored session yet: a later pass tries again.
+		const candles = live.kind === 'appended' ? live.candles : merged.candles;
+		if (candleDay(candles.at(-1)!) < candleDay(series.at(-1)!)) return;
+		await deps.writeSeries([{ symbol, candles }], deps.now().getTime());
+		outcomes.set(symbol, { symbol, outcome: 'appended', reason: 'repaired' });
+	};
 	const worker = async () => {
 		for (let next = queue.shift(); next; next = queue.shift()) {
 			const [symbol, why] = next;
 			if (options.deadline !== undefined && deps.now().getTime() >= options.deadline) {
-				outcomes.set(symbol, { symbol, outcome: 'deferred', reason: why });
+				if (why !== 'flat') outcomes.set(symbol, { symbol, outcome: 'deferred', reason: why });
 				continue;
 			}
 			try {
+				if (why === 'flat') {
+					await repairFlat(symbol);
+					continue;
+				}
 				if (why === 'gap' && (await gapFill(symbol))) continue;
 				await full(symbol, why);
 			} catch (e) {

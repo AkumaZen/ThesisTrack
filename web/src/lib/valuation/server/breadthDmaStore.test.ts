@@ -150,6 +150,12 @@ describe('appendDailyBreadth', () => {
 		expect(t.deps.recompute).not.toHaveBeenCalled();
 	});
 
+	it('ignores a day the Nifty 50 did not trade (a holiday)', async () => {
+		const t = base();
+		const r = await appendDailyBreadth({ ...t.deps, readSessions: async () => new Set(['2020-01-01']) });
+		expect(r).toMatchObject({ appended: 0, aggregate: null });
+	});
+
 	it('ignores weekend-dated quotes', async () => {
 		const t = base();
 		t.deps.fetchQuotes = async (symbols: string[]) => ({

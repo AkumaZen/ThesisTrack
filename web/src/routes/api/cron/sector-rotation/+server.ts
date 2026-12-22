@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireCronSecret } from '$lib/server/cron';
 import { PRICE_BUDGET_MS, warmAllSectors } from '$lib/valuation/server/sectorRotationScheduler';
-import { holdPriceLease, markPricesUpdated } from '$lib/valuation/server/intradayPrices';
+import { holdPriceLease, markBreadthUpdated, markPricesUpdated } from '$lib/valuation/server/intradayPrices';
 import { refreshBreadth } from '$lib/valuation/server/breadthStore';
 import { appendDailyBreadth } from '$lib/valuation/server/breadthDmaStore';
 import { runScanSnapshots } from '$lib/valuation/server/scanSnapshotJob';
@@ -21,7 +21,8 @@ export const GET: RequestHandler = async ({ request }) => {
 	let prices: Awaited<ReturnType<typeof warmAllSectors>> | null = null;
 	try {
 		prices = await warmAllSectors({ deadline: started + PRICE_BUDGET_MS });
-		await markPricesUpdated().catch(() => {});
+		// A run in which every price failed must not claim the prices are new.
+		if (prices.updated > 0) await markPricesUpdated().catch(() => {});
 	} finally {
 		await release();
 	}
@@ -31,6 +32,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	const breadth = await refreshBreadth().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
 	// The whole-market % below 50 DMA: append today's close for every stored symbol and recompute.
 	const breadthAll = await appendDailyBreadth().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+	if (prices.updated > 0) await markBreadthUpdated().catch(() => {});
 	const scans = await runScanSnapshots().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
 	return json({ ok: true, ms: Date.now() - started, pricesMs, prices, breadth, breadthAll, scans });
 };
